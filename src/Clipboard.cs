@@ -8,7 +8,7 @@ namespace QuickShot
 {
     internal static class ClipboardImage
     {
-        internal static bool Set(Bitmap bmp)
+        internal static bool Set(Bitmap bmp, IntPtr owner = default(IntPtr))
         {
             byte[] pixels = GetBgraPixels(bmp);
             if (pixels == null) return false;
@@ -23,34 +23,41 @@ namespace QuickShot
                 png = ms.ToArray();
             }
 
-            if (!Native.OpenClipboard(IntPtr.Zero)) return false;
+            int attempts = 0;
+            while (!Native.OpenClipboard(owner))
+            {
+                if (++attempts == 5) return false;
+                System.Threading.Thread.Sleep(20);
+            }
             try
             {
                 Native.EmptyClipboard();
-                Put(Native.CF_DIBV5, dibV5);
-                Put(Native.CF_DIB, dib);
+                bool ok = Put(Native.CF_DIBV5, dibV5);
+                ok |= Put(Native.CF_DIB, dib);
                 uint cfPng = Native.RegisterClipboardFormat("PNG");
-                if (cfPng != 0) Put(cfPng, png);
+                if (cfPng != 0) ok |= Put(cfPng, png);
+                return ok;
             }
             finally
             {
                 Native.CloseClipboard();
             }
-            return true;
         }
 
-        static void Put(uint format, byte[] data)
+        static bool Put(uint format, byte[] data)
         {
             IntPtr hMem = Native.GlobalAlloc(Native.GMEM_MOVEABLE, new UIntPtr((uint)data.Length));
-            if (hMem == IntPtr.Zero) return;
+            if (hMem == IntPtr.Zero) return false;
             IntPtr ptr = Native.GlobalLock(hMem);
-            if (ptr == IntPtr.Zero) return;
+            if (ptr == IntPtr.Zero) { Native.GlobalFree(hMem); return false; }
             Marshal.Copy(data, 0, ptr, data.Length);
             Native.GlobalUnlock(hMem);
             if (Native.SetClipboardData(format, hMem) == IntPtr.Zero)
             {
                 Native.GlobalFree(hMem);
+                return false;
             }
+            return true;
         }
 
         static byte[] GetBgraPixels(Bitmap bmp)

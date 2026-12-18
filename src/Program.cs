@@ -60,7 +60,7 @@ namespace QuickShot
                 g.CopyFromScreen(vs.Left, vs.Top, 0, 0, screen.Size);
             }
 
-            using (CaptureForm form = new CaptureForm(screen, vs))
+            using (CaptureForm form = new CaptureForm(screen, vs, Array.IndexOf(args, "--stdout-png") >= 0))
             {
                 Application.Run(form);
             }
@@ -159,6 +159,12 @@ namespace QuickShot
 
         static string RunGeometryAssertions()
         {
+            Rectangle bounds = new Rectangle(-1920, -100, 3840, 1180);
+            Rectangle box = new Rectangle(-300, 50, 200, 100);
+            if (CaptureForm.AdjustCrop(box,bounds,16,-2000,-200) != new Rectangle(-1920,-100,200,100)) return "fail:move_left";
+            if (CaptureForm.AdjustCrop(box,bounds,16,3000,2000) != new Rectangle(1720,980,200,100)) return "fail:move_right";
+            if (CaptureForm.AdjustCrop(box,bounds,5,500,500) != new Rectangle(-104,146,4,4)) return "fail:min_size";
+            if (CaptureForm.AdjustCrop(box,bounds,10,1,10) != new Rectangle(-300,50,201,110)) return "fail:resize_corner";
             Point zero = new Point(0, 0);
 
             if (ArrowGeometry.ConstrainToEightDirections(zero, new Point(20, 8)) != new Point(20, 0)) return "fail:constrain_horizontal";

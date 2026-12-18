@@ -24,6 +24,11 @@ namespace QuickShot
         readonly PaintContext _ctx;
 
         bool _selecting;
+        int _cropGrip;
+        Rectangle _cropStart;
+        Point _cropPointer;
+        bool CanAdjust { get { return _selected && _shapes.Count == 0 && _textBox == null &&
+            _drawing == null && (!_toolActive || IsDragMode); } }
         bool _selected;
         Point _startPt;
         Point _curPt;
@@ -62,18 +67,21 @@ namespace QuickShot
         List<IconButton> _toolBtns;
         List<ColorCell> _colorCells;
 
-        SolidBrush _brushDim, _brushSizeBg, _brushSizeFg, _brushHintBg, _brushHintFg;
+        SolidBrush _brushDim, _brushSizeBg, _brushSizeFg;
         SolidBrush _brushPixBg, _brushPixFg, _brushCross;
         Pen _penPixBorder;
-        Font _fontSizeInfo, _fontHint, _fontPix;
+        Font _fontSizeInfo, _fontPix;
         Font _textFont;
 
         float _subArrowX;
         Rectangle _lastPixRect;
         bool _rightPending;
 
-        internal CaptureForm(Bitmap screen, Rectangle virtualScreen)
+        readonly bool _returnPng;
+
+        internal CaptureForm(Bitmap screen, Rectangle virtualScreen, bool returnPng = false)
         {
+            _returnPng = returnPng;
             _screen = screen;
             _vs = virtualScreen;
             _ctx = new PaintContext
@@ -196,13 +204,12 @@ namespace QuickShot
             Graphics g = e.Graphics;
             g.DrawImage(_screen, 0, 0);
 
-            if (_brushDim == null) _brushDim = new SolidBrush(Color.FromArgb(117, 0, 0, 0));
+            if (_brushDim == null) _brushDim = new SolidBrush(Color.FromArgb(110, 10, 18, 34));
             g.FillRectangle(_brushDim, ClientRectangle);
 
             Rectangle sel = _selected ? _sel : (_selecting ? NormRect(_startPt, _curPt) : Rectangle.Empty);
             if (sel.Width <= 0 || sel.Height <= 0)
             {
-                DrawHint(g);
                 if (!_selecting) DrawMagnifier(g, _curPt);
                 return;
             }
@@ -230,16 +237,27 @@ namespace QuickShot
                 g.DrawRectangle(border, dst.X, dst.Y, dst.Width - 1, dst.Height - 1);
             }
 
+            if (CanAdjust)
+            {
+                float r = 3 * IconFont.Scale;
+                for (int i = 0; i < 9; i++)
+                {
+                    if (i == 4) continue;
+                    float x = dst.Left + (i % 3) * dst.Width / 2f;
+                    float y = dst.Top + (i / 3) * dst.Height / 2f;
+                    g.FillEllipse(Brushes.White, x-r, y-r, r*2, r*2);
+                    using (Pen outline = new Pen(Theme.Blue, IconFont.Scale))
+                        g.DrawEllipse(outline, x-r, y-r, r*2, r*2);
+                }
+            }
             DrawSizeInfo(g, dst);
         }
 
         void DrawSizeInfo(Graphics g, Rectangle dst)
         {
-            string info = string.Format("X:{0} Y:{1} R:{2} B:{3} W:{4} H:{5}",
-                dst.X + _vs.Left, dst.Y + _vs.Top,
-                dst.Right + _vs.Left, dst.Bottom + _vs.Top, dst.Width, dst.Height);
-            if (_fontSizeInfo == null) _fontSizeInfo = new Font("Microsoft YaHei", 10f * IconFont.Scale, GraphicsUnit.Pixel);
-            if (_brushSizeBg == null) _brushSizeBg = new SolidBrush(Color.FromArgb(117, 0, 0, 0));
+            string info = string.Format("{0} × {1} px", dst.Width, dst.Height);
+            if (_fontSizeInfo == null) _fontSizeInfo = new Font("Microsoft YaHei UI", 12f * IconFont.Scale, GraphicsUnit.Pixel);
+            if (_brushSizeBg == null) _brushSizeBg = new SolidBrush(Color.FromArgb(232, 22, 32, 51));
             if (_brushSizeFg == null) _brushSizeFg = new SolidBrush(Color.White);
             SizeF sz = g.MeasureString(info, _fontSizeInfo);
             int margin = (int)Math.Round(5f * IconFont.Scale);
@@ -247,21 +265,10 @@ namespace QuickShot
             float tx = dst.X;
             float ty = dst.Y - margin - sz.Height - pad * 2;
             if (ty < 0) { ty = dst.Y + margin / 2f; tx = dst.X + margin; }
-            g.FillRectangle(_brushSizeBg, tx - pad, ty - pad, sz.Width + pad * 2, sz.Height + pad * 2);
+            tx = Math.Max(pad * 2, Math.Min(tx, ClientSize.Width - sz.Width - pad * 2));
+            using (GraphicsPath path = IconFont.RoundedRect(new RectangleF(tx - pad * 2, ty - pad, sz.Width + pad * 4, sz.Height + pad * 2), 5 * IconFont.Scale))
+                g.FillPath(_brushSizeBg, path);
             g.DrawString(info, _fontSizeInfo, _brushSizeFg, tx, ty);
-        }
-
-        void DrawHint(Graphics g)
-        {
-            string tip = "拖拽框选区域    ·    右键/ESC 取消    ·    Ctrl+H 复制颜色    ·    双击或 Enter 复制到剪贴板";
-            if (_fontHint == null) _fontHint = new Font("Microsoft YaHei", 12f * IconFont.Scale, GraphicsUnit.Pixel);
-            if (_brushHintBg == null) _brushHintBg = new SolidBrush(Color.FromArgb(190, 0, 0, 0));
-            if (_brushHintFg == null) _brushHintFg = new SolidBrush(Color.White);
-            SizeF sz = g.MeasureString(tip, _fontHint);
-            float x = (ClientSize.Width - sz.Width) / 2;
-            float y = 40;
-            g.FillRectangle(_brushHintBg, x - 12, y - 8, sz.Width + 24, sz.Height + 16);
-            g.DrawString(tip, _fontHint, _brushHintFg, x, y);
         }
 
         void DrawTextEditingBox(Graphics g)
@@ -402,6 +409,32 @@ namespace QuickShot
                 Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
         }
 
+        // Bits 1/2 are the horizontal edges, 4/8 the vertical edges, 16 moves the box.
+        int CropGrip(Point pt)
+        {
+            if (!CanAdjust) return 0;
+            int pad = (int)Math.Ceiling(5 * IconFont.Scale);
+            if (!Rectangle.Inflate(_sel, pad, pad).Contains(pt)) return 0;
+            int h = Math.Abs(pt.X-_sel.Left)<=pad ? 1 : Math.Abs(pt.X-_sel.Right)<=pad ? 2 : 0;
+            int v = Math.Abs(pt.Y-_sel.Top)<=pad ? 4 : Math.Abs(pt.Y-_sel.Bottom)<=pad ? 8 : 0;
+            return h+v == 0 ? 16 : h+v;
+        }
+
+        internal static Rectangle AdjustCrop(Rectangle box, Rectangle bounds, int grip, int dx, int dy)
+        {
+            if (grip == 16)
+            {
+                box.Offset(Math.Max(bounds.Left-box.Left, Math.Min(bounds.Right-box.Right,dx)),
+                           Math.Max(bounds.Top-box.Top, Math.Min(bounds.Bottom-box.Bottom,dy)));
+                return box;
+            }
+            return Rectangle.FromLTRB(
+                (grip&1)==0 ? box.Left : Math.Max(bounds.Left, Math.Min(box.Right-4,box.Left+dx)),
+                (grip&4)==0 ? box.Top : Math.Max(bounds.Top, Math.Min(box.Bottom-4,box.Top+dy)),
+                (grip&2)==0 ? box.Right : Math.Min(bounds.Right, Math.Max(box.Left+4,box.Right+dx)),
+                (grip&8)==0 ? box.Bottom : Math.Min(bounds.Bottom, Math.Max(box.Top+4,box.Bottom+dy)));
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             Point pt = new Point(e.X + _vs.Left, e.Y + _vs.Top);
@@ -411,6 +444,16 @@ namespace QuickShot
                 return;
             }
 
+            if (e.Button != MouseButtons.Left) return;
+            _cropGrip = CropGrip(pt);
+            if (_cropGrip != 0)
+            {
+                _cropStart = _sel;
+                _cropPointer = pt;
+                Capture = true;
+                _toolbar.Hide();
+                return;
+            }
             if (!_selected)
             {
                 _selecting = true;
@@ -454,6 +497,19 @@ namespace QuickShot
         protected override void OnMouseMove(MouseEventArgs e)
         {
             Point pt = new Point(e.X + _vs.Left, e.Y + _vs.Top);
+            if (_cropGrip != 0)
+            {
+                _sel = AdjustCrop(_cropStart,_vs,_cropGrip,pt.X-_cropPointer.X,pt.Y-_cropPointer.Y);
+                Invalidate();
+                return;
+            }
+            int grip = CropGrip(pt);
+            if (grip != 0)
+            {
+                Cursor = grip==16 ? Cursors.SizeAll : grip<4 ? Cursors.SizeWE :
+                    grip==4 || grip==8 ? Cursors.SizeNS : grip==5 || grip==10 ? Cursors.SizeNWSE : Cursors.SizeNESW;
+                return;
+            }
             Point old = _curPt;
             _curPt = pt;
 
@@ -512,6 +568,16 @@ namespace QuickShot
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            if (_cropGrip != 0)
+            {
+                _sel = AdjustCrop(_cropStart, _vs, _cropGrip, e.X + _vs.Left - _cropPointer.X, e.Y + _vs.Top - _cropPointer.Y);
+                _cropGrip = 0;
+                Capture = false;
+                _toolbar.Show();
+                LayoutToolbar();
+                Invalidate();
+                return;
+            }
             if (e.Button == MouseButtons.Right && _rightPending)
             {
                 _rightPending = false;
@@ -640,8 +706,33 @@ namespace QuickShot
             return null;
         }
 
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (_selected && _textBox == null && _drawing == null && _cropGrip == 0)
+            {
+                if (keyData == (Keys.Control | Keys.C)) { CopyAndQuit(true); return true; }
+                Keys key = keyData & Keys.KeyCode;
+                int step = (keyData & Keys.Shift) != 0 ? 10 : 1;
+                int dx = key==Keys.Left ? -step : key==Keys.Right ? step : 0;
+                int dy = key==Keys.Up ? -step : key==Keys.Down ? step : 0;
+                if (CanAdjust && (dx!=0 || dy!=0) && (keyData & (Keys.Control | Keys.Alt))==0)
+                {
+                    _sel = AdjustCrop(_sel,_vs,16,dx,dy);
+                    LayoutToolbar();
+                    Invalidate();
+                    return true;
+                }
+            }
+            return base.ProcessCmdKey(ref msg,keyData);
+        }
+
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (_cropGrip != 0)
+            {
+                if (e.KeyCode == Keys.Escape) { _sel=_cropStart; _cropGrip=0; Capture=false; _toolbar.Show(); LayoutToolbar(); Invalidate(); }
+                return;
+            }
             if (e.KeyCode == Keys.Escape)
             {
                 if (_textBox != null) return;
@@ -894,7 +985,7 @@ namespace QuickShot
         {
             if (_toolbar != null) { Controls.Remove(_toolbar); _toolbar.Dispose(); _toolbar = null; }
             if (_tip != null) { _tip.Dispose(); _tip = null; }
-            _tip = new ToolTip();
+            _tip = new ToolTip { InitialDelay = 500, ReshowDelay = 160 };
 
             _toolbar = new ToolbarPanel();
             _toolbar.BackColor = Theme.Bg;
@@ -919,7 +1010,7 @@ namespace QuickShot
             bar.AutoSize = true;
             bar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             bar.BackColor = Theme.Bg;
-            bar.Padding = new Padding(2);
+            bar.Padding = new Padding(5);
 
             ToolKind[] kinds = new ToolKind[]
             {
@@ -953,7 +1044,7 @@ namespace QuickShot
                     }
                     ApplyTool(k, b);
                 };
-                _tip.SetToolTip(b, names[i]);
+                _tip.SetToolTip(b, k == ToolKind.Drag ? "拖动选区或标注\n标注前可用方向键微调，Shift 加速" : names[i]);
                 _toolBtns.Add(b);
                 bar.Controls.Add(b);
             }
@@ -982,7 +1073,24 @@ namespace QuickShot
             bar.Controls.Add(MakeActionButton('\uED8A', "↷", "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeActionButton('\uE62D', "✕", "退出 (ESC)", delegate { Quit(); }));
             bar.Controls.Add(MakeActionButton('\uE608', "⇩", "保存 (Ctrl+S)", delegate { SaveToFile(); }));
-            bar.Controls.Add(MakeActionButton('\uE6AD', "✓", "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); }));
+            if (_returnPng)
+            {
+                IconButton copy = MakeActionButton(' ', "", "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
+                copy.CustomGlyph = delegate(Graphics g, Color color)
+                {
+                    float u = copy.Width / 32f;
+                    using (Pen pen = new Pen(color, 1.6f*u))
+                    {
+                        g.DrawRectangle(pen, 13*u, 13*u, 11*u, 11*u);
+                        g.DrawLines(pen, new PointF[] {new PointF(10*u,19*u),new PointF(8*u,19*u),
+                            new PointF(8*u,8*u),new PointF(19*u,8*u),new PointF(19*u,10*u)});
+                    }
+                };
+                bar.Controls.Add(copy);
+            }
+            IconButton done = MakeActionButton('\uE6AD', "✓", _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); });
+            done.Primary = true;
+            bar.Controls.Add(done);
 
             bar.PerformLayout();
             _mainBar = bar;
@@ -1244,6 +1352,12 @@ namespace QuickShot
         {
             if (_toolbar == null || _mainBar == null) return;
 
+            Rectangle monitor = Screen.FromRectangle(_sel).Bounds;
+            monitor.Offset(-_vs.Left,-_vs.Top);
+            int maxWidth = Math.Max(100, monitor.Width - 20);
+            _mainBar.MaximumSize = new Size(maxWidth, 0);
+            _mainBar.WrapContents = true;
+            _mainBar.PerformLayout();
             int mainH = _mainBar.Height;
             bool hasSub = _subBar != null;
             int w = Math.Max(_mainBar.Width, hasSub ? _subBar.Width : 0) + 4;
@@ -1251,28 +1365,29 @@ namespace QuickShot
             _toolbar.Size = new Size(w, h);
 
             _mainBar.Location = new Point(2, 2);
-            if (hasSub) _subBar.Location = new Point(2, mainH + (int)Math.Round(4f * IconFont.Scale));
+            if (hasSub) _subBar.Location = new Point(2, mainH + 5);
 
             int bs = (int)Math.Round(32f * IconFont.Scale);
             int selIdx = 0;
             for (int i = 0; i < _toolBtns.Count; i++) if (_toolBtns[i].Selected) { selIdx = i; break; }
-            _subArrowX = 2 + selIdx * bs + bs / 2;
+            _subArrowX = 2 + _toolBtns[selIdx].Left + bs / 2;
             bool centerMode = hasSub && _subArrowX + (int)Math.Round(6f * IconFont.Scale) > w;
 
-            int left = _sel.Left - _vs.Left;
+            int left = _sel.Left - _vs.Left + (_sel.Width-w)/2;
             int top = _sel.Bottom - _vs.Top + 8;
-            if (top + _toolbar.Height > ClientSize.Height - 8) top = _sel.Top - _vs.Top - _toolbar.Height - 8;
-            if (top < 0) top = 0;
+            if (top + _toolbar.Height > monitor.Bottom - 8) top = _sel.Top - _vs.Top - _toolbar.Height - 8;
+            if (top < monitor.Top + 8) top = monitor.Bottom - h - 8;
             if (centerMode)
             {
                 int btnCenter = _sel.Left - _vs.Left + (int)_subArrowX;
                 left = btnCenter - w / 2;
                 _subArrowX = w / 2f;
             }
-            if (left + _toolbar.Width > ClientSize.Width - 8) left = ClientSize.Width - _toolbar.Width - 8;
+            left = Math.Max(monitor.Left+8, Math.Min(left, monitor.Right-w-8));
             if (left < 0) left = 0;
             _toolbar.Location = new Point(left, top);
             _toolbar.Invalidate();
+            Invalidate();
         }
 
         Bitmap RenderResult()
@@ -1296,11 +1411,24 @@ namespace QuickShot
             return bmp;
         }
 
-        void CopyAndQuit()
+        void CopyAndQuit(bool clipboardOnly = false)
         {
             using (Bitmap bmp = RenderResult())
             {
-                ClipboardImage.Set(bmp);
+                if (_returnPng && !clipboardOnly)
+                {
+                    using (var encoded = new System.IO.MemoryStream())
+                    using (var output = Console.OpenStandardOutput())
+                    {
+                        bmp.Save(encoded, ImageFormat.Png);
+                        encoded.WriteTo(output);
+                    }
+                }
+                else if (!ClipboardImage.Set(bmp, Handle))
+                {
+                    MessageBox.Show(this, "剪贴板暂时不可用，请重新确认截图。", "QuickShot");
+                    return;
+                }
             }
             Quit();
         }
@@ -1357,14 +1485,11 @@ namespace QuickShot
                 if (_brushDim != null) _brushDim.Dispose();
                 if (_brushSizeBg != null) _brushSizeBg.Dispose();
                 if (_brushSizeFg != null) _brushSizeFg.Dispose();
-                if (_brushHintBg != null) _brushHintBg.Dispose();
-                if (_brushHintFg != null) _brushHintFg.Dispose();
                 if (_brushPixBg != null) _brushPixBg.Dispose();
                 if (_brushPixFg != null) _brushPixFg.Dispose();
                 if (_brushCross != null) _brushCross.Dispose();
                 if (_penPixBorder != null) _penPixBorder.Dispose();
                 if (_fontSizeInfo != null) _fontSizeInfo.Dispose();
-                if (_fontHint != null) _fontHint.Dispose();
                 if (_fontPix != null) _fontPix.Dispose();
             }
             base.Dispose(disposing);

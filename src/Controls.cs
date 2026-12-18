@@ -10,13 +10,14 @@ namespace QuickShot
     {
         internal char Glyph;
         internal string Fallback;
-        internal bool Selected;
+        internal bool Selected, Primary;
         internal Action<Graphics, Color> CustomGlyph;
         bool _hover;
         readonly Font _font;
 
         internal IconButton(char glyph, string fallback, string tip)
         {
+            AccessibleName = tip;
             Glyph = glyph;
             Fallback = fallback;
             int s = (int)Math.Round(32f * IconFont.Scale);
@@ -39,19 +40,19 @@ namespace QuickShot
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
-            if (Selected)
+            if (Selected || _hover || Primary)
             {
                 float padX = 2.6f * IconFont.Scale;
-                float padY = 4f * IconFont.Scale;
+                float padY = 2.6f * IconFont.Scale;
                 using (GraphicsPath path = IconFont.RoundedRect(
                     new RectangleF(padX, padY, Width - padX * 2f, Height - padY * 2f), 5f * IconFont.Scale))
-                using (SolidBrush b = new SolidBrush(Theme.SelectBg))
+                using (SolidBrush b = new SolidBrush(Primary ? (_hover ? Color.FromArgb(25, 82, 193) : Theme.Blue) : Selected ? Theme.SelectBg : Color.FromArgb(240, 244, 250)))
                 {
                     g.FillPath(b, path);
                 }
             }
 
-            Color fg = (Selected || _hover) ? Theme.Blue : Theme.Icon;
+            Color fg = Primary ? Color.White : (Selected || _hover) ? Theme.Blue : Theme.Icon;
             if (CustomGlyph != null)
             {
                 CustomGlyph(g, fg);
