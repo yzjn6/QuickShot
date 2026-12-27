@@ -123,8 +123,20 @@ namespace QuickShot
                 if (first.Visible || second.Visible) return 20;
                 restore();
                 if (first.Visible || !second.Visible) return 21;
-                try { workspace.Import(new DataObject(DataFormats.Text, "https://example.invalid/a.png")); return 7; }
-                catch (InvalidDataException) { }
+                const string link="https://example.invalid/a.png";
+                workspace.Import(new DataObject(DataFormats.Text,link));
+                var card=((PinWindow)Application.OpenForms[2]).Document;
+                if(card.SourceText!=link || !card.Sensitive)return 7;
+                workspace.Import(new DataObject(DataFormats.UnicodeText,"#0fa"));
+                var swatch=((PinWindow)Application.OpenForms[3]).Document;
+                if(swatch.Image.GetPixel(4,4).ToArgb()!=Color.FromArgb(0,255,170).ToArgb())return 31;
+                using(var rgb=PinCards.Render("rgb(12, 34, 56)"))
+                    if(rgb.GetPixel(10,10).ToArgb()!=Color.FromArgb(12,34,56).ToArgb())return 32;
+                using(var code=PinCards.Render("if (a && b) {\n\t测试();\n}"))
+                    if(code.GetPixel(1,1).R>50 || code.Height<=60)return 33;
+                try { PinCards.Render(new string('x',32001)); return 34; }
+                catch(InvalidDataException) {}
+                Console.WriteLine("literal URL, code, RGB, hex, size limit and private text cards ok");
             }
             Guid id;
             using (var workspace = new PinWorkspace())

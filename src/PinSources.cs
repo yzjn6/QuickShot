@@ -32,7 +32,8 @@ namespace QuickShot
         {
             window.AllowDrop = true;
             window.DragEnter += delegate(object sender, DragEventArgs e) {
-                if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Bitmap))
+                if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Bitmap) ||
+                    e.Data.GetDataPresent(DataFormats.UnicodeText) || e.Data.GetDataPresent(DataFormats.Text))
                     e.Effect = DragDropEffects.Copy;
             };
             window.DragDrop += delegate(object sender, DragEventArgs e) {
@@ -53,8 +54,10 @@ namespace QuickShot
                     Place(new Bitmap(image));
                     return;
                 }
+                string text=data.GetData(DataFormats.UnicodeText) as string ?? data.GetData(DataFormats.Text) as string;
+                if(text!=null) { Place(PinCards.Render(text),text); return; }
             }
-            throw new InvalidDataException("未找到可贴图的图片或本地图片文件。");
+            throw new InvalidDataException("未找到可贴图的图片、文件或文本。");
         }
 
         bool OpenFiles(string[] files)
@@ -81,7 +84,7 @@ namespace QuickShot
             return opened != 0;
         }
 
-        void Place(Bitmap bitmap)
+        void Place(Bitmap bitmap,string text=null)
         {
             try
             {
@@ -90,7 +93,7 @@ namespace QuickShot
                 int x = Math.Max(0, (work.Width - bitmap.Width) / 2 + offset);
                 int y = Math.Max(0, (work.Height - bitmap.Height) / 2 + offset);
                 var area = new Rectangle(work.Left + x, work.Top + y, bitmap.Width, bitmap.Height);
-                Add(new PinDocument(bitmap, area, null, null));
+                Add(new PinDocument(bitmap, area, null, null) { SourceText=text, Sensitive=text!=null });
             }
             catch { bitmap.Dispose(); throw; }
         }

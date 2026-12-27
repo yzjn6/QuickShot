@@ -10,6 +10,7 @@ namespace QuickShot
     {
         internal Guid Id = Guid.NewGuid();
         internal bool Sensitive;
+        internal string SourceText;
         internal string Group="默认";
         internal readonly Bitmap Image;
         internal readonly Bitmap Original;
@@ -138,6 +139,10 @@ namespace QuickShot
             top.CheckedChanged += delegate { TopMost = top.Checked; };
 
 
+            if(document.SourceText!=null)menu.Items.Add("复制原文",null,delegate {
+                try { Clipboard.SetText(Document.SourceText); }
+                catch { MessageBox.Show(this,"无法写入剪贴板。"); }
+            });
             menu.Items.Add("识别二维码或条码", null, delegate { BarcodeWindow.Show(this, Document.Image); });
             menu.Items.Add("文字识别", null, delegate { OcrWindow.ShowResult(this, Document.Image, false); });
             menu.Items.Add("编辑标注 (Space)", null, delegate { Edit(); });

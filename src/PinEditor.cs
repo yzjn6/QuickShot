@@ -86,6 +86,7 @@ namespace QuickShot
                 next.Id = old.Id;
                 next.Group = old.Group;
                 next.Sensitive = old.Sensitive;
+                next.SourceText = old.SourceText;
                 Document = next;
                 old.Dispose();
                 Invalidate();
