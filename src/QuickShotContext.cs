@@ -81,6 +81,7 @@ namespace QuickShot
             var saveMenu=new ToolStripMenuItem("保存选项");
             saveMenu.DropDownItems.Add("保存设置…",null,delegate { using(var dialog=new SaveSettings(folder))dialog.ShowDialog(); });
             saveMenu.DropDownItems.Add("截图自动保存…",null,delegate { archive.Settings(); });
+            AttachActions(folder);
             AttachRegions();
             RecordingDraft.Attach(menu,folder,delegate { return active==null || !active.Recording; });
             menu.Items.Add("历史记录", null, delegate {
@@ -271,6 +272,8 @@ namespace QuickShot
                 if (settings != null) settings.Dispose();
                 Floating.Dispose();
                 gestures.Dispose();
+                if (actionEditor!=null) actionEditor.Close();
+                foreach (var actionKey in actionKeys) actionKey.Dispose();
                 key.Dispose();
                 foreach (var binding in extraKeys) binding.Dispose();
                 if (active != null) active.Close();

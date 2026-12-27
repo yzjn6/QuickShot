@@ -9,6 +9,35 @@ namespace QuickShot
     {
         internal void ConfirmRecipeTest() { CopyAndQuit(); }
     }
+    internal sealed partial class RecipeEditor
+    {
+        internal void SimulateEdit()
+        {
+            name.Text="测试组合";
+            scope.SelectedIndex=(int)CaptureScope.Selection;
+            edit.Checked=true;
+            down.PerformClick();
+            choices[OutputStep.Pin].PerformClick();
+            ((Button)AcceptButton).PerformClick();
+        }
+    }
+
+    internal sealed partial class QuickShotContext
+    {
+        internal bool CheckMenu(string folder,Guid expected)
+        {
+            RefreshActions(folder);
+            if (actionKeys.Count!=1 || actionItems.Count!=1 || menu.Items[1]!=actionItems[0]) return false;
+            actionItems[0].PerformClick();
+            Application.DoEvents();
+            if (active==null || active.Recipe==null || active.Recipe.Id!=expected) return false;
+            active.Close();
+            new RecipeBook().Write(folder);
+            RefreshActions(folder);
+            return actionKeys.Count==0 && actionItems.Count==0 && manageActions.DropDownItems.Count==1;
+        }
+    }
+
     static class RecipeTest
     {
         [STAThread]
@@ -80,6 +109,20 @@ namespace QuickShot
                     }
                 }
                 Console.WriteLine("automatic and confirmed capture save and pin identical pixels once");
+                CaptureRecipe created=null;
+                using (var dialog=new RecipeEditor(null,r=>created=r,null))
+                {
+                    dialog.Shown+=delegate { dialog.BeginInvoke(new Action(dialog.SimulateEdit)); };
+                    if (dialog.ShowDialog()!=DialogResult.OK || created==null ||
+                        created.Steps[0]!=OutputStep.Copy || created.Steps[2]!=OutputStep.Pin) return 8;
+                }
+                new RecipeBook { Items={created} }.Write(folder);
+                using(var identity=System.Security.Principal.WindowsIdentity.GetCurrent())
+                using(var host=new QuickShotContext(Path.GetFileName(folder),identity.User,delegate {
+                    return new CaptureForm(new Bitmap(680,300),new Rectangle(0,0,680,300),false,folder);
+                }))
+                    if (!host.CheckMenu(folder,created.Id)) return 9;
+                Console.WriteLine("editor reorder, tray launch, key registration lifetime and deletion ok");
                 return 0;
             }
             finally { Directory.Delete(folder,true); }
