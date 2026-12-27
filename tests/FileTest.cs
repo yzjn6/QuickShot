@@ -27,6 +27,15 @@ namespace QuickShot
                 ImageFiles.Save(bmp, jpg, ImageFormat.Jpeg, false);
                 using (var check = new Bitmap(jpg))
                     if (check.RawFormat.Guid != ImageFormat.Jpeg.Guid) return 4;
+                string config = Path.Combine(folder, "quick-directory.txt");
+                File.WriteAllText(config, folder);
+                var now = DateTime.Now;
+                string first = ImageFiles.QuickSave(bmp, folder, now);
+                string next = ImageFiles.QuickSave(bmp, folder, now);
+                if (!File.Exists(first) || !File.Exists(next) || !next.EndsWith("_1.png")) return 5;
+                File.Delete(first);
+                File.Delete(next);
+                File.Delete(config);
                 File.Delete(jpg);
                 File.Delete(target);
             }

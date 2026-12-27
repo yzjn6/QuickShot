@@ -1091,7 +1091,10 @@ namespace QuickShot
             else if (e.Control && e.KeyCode == Keys.Y) Redo();
             else if (e.Control && e.KeyCode == Keys.S)
             {
-                if (_selected) SaveToFile();
+                if (!_selected || GestureBusy) return;
+                e.SuppressKeyPress = true;
+                if (e.Shift) QuickSave();
+                else SaveToFile();
             }
             else if (e.KeyCode == Keys.Delete)
             {
@@ -1358,7 +1361,7 @@ namespace QuickShot
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
-            bar.Controls.Add(MakeActionButton(Symbol.Save, "保存为… (Ctrl+S)", delegate { SaveToFile(); }));
+            bar.Controls.Add(MakeActionButton(Symbol.Save, "保存为… (Ctrl+S)\n快速保存 (Ctrl+Shift+S)", delegate { SaveToFile(); }));
             if (_returnPng)
             {
                 IconButton copy = MakeActionButton(Symbol.Copy, "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
@@ -1698,6 +1701,23 @@ namespace QuickShot
                 }
             }
             Quit();
+        }
+
+        void QuickSave()
+        {
+            try
+            {
+                string path;
+                using (var bmp = RenderResult())
+                    path = ImageFiles.QuickSave(bmp, _folder, DateTime.Now);
+                if (_tip == null) _tip = new ToolTip();
+                Point location = PointToClient(Cursor.Position);
+                _tip.Show("已保存到 " + path, this, location.X, location.Y + 20, 4500);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "快速保存失败。\n" + ex.Message, "QuickShot");
+            }
         }
 
         void SaveToFile()

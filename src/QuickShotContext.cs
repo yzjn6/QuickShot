@@ -71,6 +71,20 @@ namespace QuickShot
                 settings.Show();
                 settings.Activate();
             });
+            menu.Items.Add("快速保存目录…", null, delegate {
+                using (var picker = new FolderBrowserDialog { Description = "选择快速保存目录 (Ctrl+Shift+S)" })
+                {
+                    try
+                    {
+                        try { picker.SelectedPath = ImageFiles.QuickDirectory(folder); }
+                        catch (IOException) { }
+                        if (picker.ShowDialog() != DialogResult.OK) return;
+                        Directory.CreateDirectory(folder);
+                        File.WriteAllText(Path.Combine(folder, "quick-directory.txt"), picker.SelectedPath);
+                    }
+                    catch (Exception ex) { MessageBox.Show(ex.Message, "无法设置快速保存目录"); }
+                }
+            });
             menu.Items.Add("退出", null, delegate { ExitThread(); });
             tray.Icon = icon;
             tray.Text = "QuickShot · 双击截图";

@@ -7,6 +7,31 @@ namespace QuickShot
 {
     internal static class ImageFiles
     {
+        internal static string QuickDirectory(string folder)
+        {
+            string file = Path.Combine(folder, "quick-directory.txt");
+            if (File.Exists(file)) return File.ReadAllText(file);
+            string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            if (string.IsNullOrEmpty(pictures)) throw new IOException("请先在托盘菜单设置快速保存目录。");
+            return Path.Combine(pictures, "QuickShot");
+        }
+
+        internal static string QuickSave(Bitmap bitmap, string folder, DateTime now)
+        {
+            string directory = QuickDirectory(folder);
+            if (!Path.IsPathRooted(directory)) throw new IOException("请选择完整的快速保存路径。");
+            Directory.CreateDirectory(directory);
+            string stem = "QuickShot_" + now.ToString("yyyyMMdd_HHmmss");
+            for (int i = 0; i < 10000; i++)
+            {
+                string path = Path.Combine(directory, stem + (i == 0 ? "" : "_" + i) + ".png");
+                if (File.Exists(path)) continue;
+                try { Save(bitmap, path, ImageFormat.Png, false); return path; }
+                catch (IOException) { if (!File.Exists(path)) throw; }
+            }
+            throw new IOException("同名文件过多，请更换保存目录。");
+        }
+
         internal static void Save(Bitmap bitmap, string target, ImageFormat format, bool replace)
         {
             string temp = Path.Combine(Path.GetDirectoryName(target), ".qs-" + Guid.NewGuid().ToString("N") + ".tmp");
