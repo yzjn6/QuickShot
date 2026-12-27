@@ -335,6 +335,7 @@ namespace QuickShot
             Rectangle sel = _selected ? _sel : (_selecting ? NormRect(_startPt, _curPt) : _candidate);
             Rectangle dst = new Rectangle(ToLocal(sel.Location), sel.Size);
             g.DrawImage(_screen,dirty,dirty,GraphicsUnit.Pixel);
+            if (selectingMask!=SelectionMode.Rectangle) { DrawMaskSelection(g); return; }
             if (_brushDim == null) _brushDim = new SolidBrush(Color.FromArgb(110, 10, 18, 34));
             if(!dst.Contains(dirty)){
                 var state=g.Save();
@@ -374,6 +375,14 @@ namespace QuickShot
                 using(var edge=new Pen(Color.FromArgb(155,Color.Black),3))g.DrawEllipse(edge,circle);
                 g.DrawEllipse(Pens.White,circle);
             }
+            if (mask!=null)
+            {
+                var state=g.Save();
+                g.SetClip(mask,CombineMode.Exclude);
+                g.FillRectangle(_brushDim,_sel);
+                g.Restore(state);
+                using (var stroke=new Pen(Theme.Blue,2)) g.DrawPath(stroke,mask);
+            }
             g.ResetTransform();
             g.ResetClip();
 
@@ -382,7 +391,7 @@ namespace QuickShot
                 g.DrawRectangle(border, dst.X, dst.Y, dst.Width - 1, dst.Height - 1);
             }
 
-            if (_selected && !DrawingMode && !GestureBusy)
+            if (_selected && mask==null && !DrawingMode && !GestureBusy)
             {
                 float r = 3 * IconFont.Scale;
                 for (int i = 0; i < 9; i++)
@@ -577,7 +586,7 @@ namespace QuickShot
         // Bits 1/2 are the horizontal edges, 4/8 the vertical edges, 16 moves the box.
         int CropGrip(Point pt)
         {
-            if (applyEdit != null) return 0;
+            if (applyEdit != null || mask!=null) return 0;
             if (!_selected || DrawingMode || _textBox!=null || GestureBusy) return 0;
             if (_active!=null && ShapeDragger.HitHandle(_active.GetFrame(),pt,IconFont.Scale)!=ShapeDragger.None)return 0;
             int pad = (int)Math.Ceiling(5 * IconFont.Scale);
@@ -605,6 +614,7 @@ namespace QuickShot
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            if (selectingMask!=SelectionMode.Rectangle) { MaskDown(e); return; }
             if(GestureBusy)return;
             if(!DrawingMode && e.Clicks>1 && _selected && e.Button==MouseButtons.Left)return;
             Point pt = new Point(e.X + _vs.Left, e.Y + _vs.Top);
@@ -721,6 +731,13 @@ namespace QuickShot
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
+            if (selectingMask!=SelectionMode.Rectangle)
+            {
+                _curPt=new Point(e.X+_vs.Left,e.Y+_vs.Top);
+                if (tracing && vertices.Count>0 && vertices.Count<50000 && _curPt!=vertices[vertices.Count-1]) vertices.Add(_curPt);
+                Invalidate();
+                return;
+            }
             Point pt = new Point(e.X + _vs.Left, e.Y + _vs.Top);
             if (_cropGrip != 0)
             {
@@ -829,6 +846,11 @@ namespace QuickShot
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            if (selectingMask!=SelectionMode.Rectangle)
+            {
+                if ((tracing || completeOnRelease) && e.Button==MouseButtons.Left) { tracing=completeOnRelease=false; Capture=false; CompleteMask(); }
+                return;
+            }
             if(e.Button!=MouseButtons.Left && GestureBusy)return;
             if (_cropGrip != 0)
             {
@@ -1022,6 +1044,7 @@ namespace QuickShot
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if (MaskKey(keyData)) return true;
             if (!_selected && !GestureBusy && _textBox==null && (keyData & (Keys.Control|Keys.Alt))==0)
             {
                 Point origin=Control.MousePosition;
@@ -1041,8 +1064,8 @@ namespace QuickShot
             }
             if (_selected && _textBox == null && !GestureBusy)
             {
-                if (keyData == Keys.G && !_returnPng && applyEdit == null) { BeginRecording(); return true; }
-                if (keyData == Keys.L && !_returnPng && applyEdit == null) { BeginScroll(); return true; }
+                if (keyData == Keys.G && mask==null && !_returnPng && applyEdit == null) { BeginRecording(); return true; }
+                if (keyData == Keys.L && mask==null && !_returnPng && applyEdit == null) { BeginScroll(); return true; }
                 if (keyData == (Keys.Shift | Keys.C)) { Recognize(false); return true; }
                 if (keyData == (Keys.Control | Keys.Shift | Keys.C)) { Recognize(true); return true; }
                 if (applyEdit != null && keyData == Keys.Space) { PinSelection(); return true; }
@@ -1065,7 +1088,7 @@ namespace QuickShot
                 }
                 if ((dx!=0 || dy!=0) && (keyData & (Keys.Control | Keys.Alt))==0)
                 {
-                    if (applyEdit != null) return true;
+                    if (applyEdit != null || mask!=null) return true;
                     _sel = AdjustCrop(_sel,_vs,16,dx,dy);
                     LayoutToolbar();
                     Invalidate();
@@ -1395,8 +1418,8 @@ namespace QuickShot
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
-            if (!_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Record, "录屏 (G)", delegate { BeginRecording(); }));
-            if (!_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Scroll, "长截图 (L)", delegate { BeginScroll(); }));
+            if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Record, "录屏 (G)", delegate { BeginRecording(); }));
+            if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Scroll, "长截图 (L)", delegate { BeginScroll(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Barcode, "识别二维码或条码", delegate {
                 using (var image = RenderResult()) BarcodeWindow.Show(this, image);
             }));
@@ -1452,6 +1475,7 @@ namespace QuickShot
 
         void BackToViewing()
         {
+            ResetMask();
             if (applyEdit != null) { Quit(); return; }
             if (_textBox != null) CommitText();
             DisposeShapes();
@@ -1720,7 +1744,7 @@ namespace QuickShot
                 if (_textBox != null) BuildTextShape(_textBox).Paint(g, _ctx);
                 g.ResetTransform();
             }
-            return bmp;
+            return ApplyMask(bmp);
         }
 
         void Recognize(bool quick)
@@ -1748,7 +1772,7 @@ namespace QuickShot
                 crop.Offset(-_vs.Left, -_vs.Top);
                 bool editable = History.Options.Editable && _shapes.Count > 0 && _textBox == null;
                 using (var snapshot = new PinDocument((Bitmap)image.Clone(), _sel,
-                    editable ? _screen.Clone(crop, _screen.PixelFormat) : null, editable ? _shapes : null))
+                    editable ? ApplyMask(_screen.Clone(crop, _screen.PixelFormat)) : null, editable ? _shapes : null))
                     History.Record(snapshot, action, path, CaptureRegion.Create(_sel));
             }
             catch { if (HistoryFailed != null) HistoryFailed(); }
@@ -1872,6 +1896,7 @@ namespace QuickShot
             if (disposing)
             {
                 if (_tip != null) { _tip.Dispose(); _tip = null; }
+                if (mask!=null) { mask.Dispose(); mask=null; }
                 if (recorder != null) recorder.Dispose();
                 if (scroll != null) scroll.Close();
                 ShapeBase lastDrawing = _drawing;

@@ -39,7 +39,15 @@ namespace QuickShot
             {
                 try
                 {
-                    bitmap.Save(stream, format);
+                    if (format.Guid==ImageFormat.Jpeg.Guid)
+                    {
+                        using (var flat=new Bitmap(bitmap.Width,bitmap.Height,PixelFormat.Format24bppRgb))
+                        {
+                            using (var g=Graphics.FromImage(flat)) { g.Clear(Color.White); g.DrawImageUnscaled(bitmap,0,0); }
+                            flat.Save(stream,format);
+                        }
+                    }
+                    else bitmap.Save(stream, format);
                     stream.Flush(true);
                 }
                 catch
