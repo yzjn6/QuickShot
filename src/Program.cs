@@ -52,13 +52,18 @@ namespace QuickShot
                 MessageBox.Show(detail, "QuickShot 异常", MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
 
+            if (mode == "" || mode == "--capture")
+            {
+                QuickShotContext.Start(mode == "--capture");
+                return;
+            }
             using (CaptureForm form = CreateCapture(previous, mode == "--stdout-png"))
                 Application.Run(form);
         }
 
         static bool ValidMode(string mode)
         {
-            return mode == "" || mode == "--selftest" || mode == "--stdout-png" || mode == "--capture-once";
+            return mode == "" || mode == "--capture" || mode == "--selftest" || mode == "--stdout-png" || mode == "--capture-once";
         }
 
         internal static CaptureForm CreateCapture(IntPtr previous, bool stdout)

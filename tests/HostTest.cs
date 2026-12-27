@@ -1,0 +1,66 @@
+using System;
+using System.IO;
+using System.IO.Pipes;
+using System.Drawing;
+using System.Security.Principal;
+using System.Windows.Forms;
+
+namespace QuickShot
+{
+    static class HostTest
+    {
+        [STAThread]
+        static int Main()
+        {
+            string name = "QuickShot.Test." + Guid.NewGuid().ToString("N");
+            string folder = Path.Combine(Path.GetTempPath(), name);
+            int created = 0;
+            CaptureForm current = null;
+            using (var identity = WindowsIdentity.GetCurrent())
+            using (var host = new QuickShotContext(name, identity.User, delegate {
+                created++;
+                return current = new CaptureForm(new Bitmap(320, 180), new Rectangle(0,0,320,180), false, folder);
+            }))
+            using (var timer = new Timer { Interval = 300 })
+            {
+                Action<byte[]> send = bytes => {
+                    using (var client = new NamedPipeClientStream(".", name, PipeDirection.Out))
+                    {
+                        client.Connect(1500);
+                        client.Write(bytes, 0, bytes.Length);
+                    }
+                };
+                int step = 0;
+                int result = 1;
+                timer.Tick += delegate {
+                    try
+                    {
+                        switch (step++)
+                        {
+                            case 0: send(new byte[]{1,0}); break;
+                            case 1: send(new byte[]{2}); break;
+                            case 2: if (created != 0) throw new Exception("invalid command"); send(new byte[]{1}); break;
+                            case 3: send(new byte[]{1}); break;
+                            case 4:
+                                if (created != 1 || !current.Visible) throw new Exception("duplicate or missing capture");
+                                current.Close();
+                                send(new byte[]{1});
+                                break;
+                            case 5:
+                                if (created != 2 || !current.Visible) throw new Exception("restart");
+                                current.Close();
+                                result = 0;
+                                host.ExitThread();
+                                break;
+                        }
+                    }
+                    catch (Exception error) { Console.Error.WriteLine(error); host.ExitThread(); }
+                };
+                timer.Start();
+                Application.Run(host);
+                Console.WriteLine("host exit={0} sessions={1}", result, created);
+                return result;
+            }
+        }
+    }
+}

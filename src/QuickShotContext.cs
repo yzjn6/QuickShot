@@ -1,0 +1,141 @@
+﻿using System;
+using System.Drawing;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.Principal;
+using System.Security.AccessControl;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace QuickShot
+{
+    internal sealed class QuickShotContext : ApplicationContext
+    {
+        readonly Control dispatcher = new Control();
+        readonly ContextMenuStrip menu = new ContextMenuStrip();
+        readonly NotifyIcon tray = new NotifyIcon();
+        readonly Icon icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        readonly NamedPipeServerStream server;
+        volatile bool stopping;
+        readonly Func<CaptureForm> create;
+        CaptureForm active;
+
+        internal static void Start(bool capture)
+        {
+            SecurityIdentifier user;
+            using (var identity = WindowsIdentity.GetCurrent()) user = identity.User;
+            string name = "QuickShot." + user.Value + "." + System.Diagnostics.Process.GetCurrentProcess().SessionId;
+            bool first;
+            using (var mutex = new Mutex(false, @"Local\" + name, out first))
+            {
+                if (!first)
+                {
+                    try
+                    {
+                        using (var client = new NamedPipeClientStream(".", name, PipeDirection.Out,
+                            PipeOptions.None, TokenImpersonationLevel.Identification))
+                        {
+                            client.Connect(1500);
+                            client.WriteByte(1);
+                        }
+                    }
+                    catch (TimeoutException) { Environment.ExitCode = 75; }
+                    catch (IOException) { Environment.ExitCode = 75; }
+                    catch (UnauthorizedAccessException) { Environment.ExitCode = 77; }
+                    return;
+                }
+                using (var host = new QuickShotContext(name, user))
+                {
+                    if (capture) host.dispatcher.BeginInvoke(new Action(host.Capture));
+                    Application.Run(host);
+                }
+            }
+        }
+
+        internal QuickShotContext(string name, SecurityIdentifier user, Func<CaptureForm> factory = null)
+        {
+            create = factory ?? delegate { return Program.CreateCapture(Native.GetForegroundWindow(), false); };
+            var acl = new PipeSecurity();
+            acl.SetAccessRuleProtection(true, false);
+            acl.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.FullControl, AccessControlType.Allow));
+            server = new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Message,
+                PipeOptions.Asynchronous, 64, 64, acl);
+            dispatcher.CreateControl();
+            menu.Items.Add("截图", null, delegate { dispatcher.BeginInvoke(new Action(Capture)); });
+            menu.Items.Add("退出", null, delegate { ExitThread(); });
+            tray.Icon = icon;
+            tray.Text = "QuickShot · 双击截图";
+            tray.ContextMenuStrip = menu;
+            tray.DoubleClick += delegate { Capture(); };
+            tray.Visible = true;
+            new Thread(Listen) { IsBackground = true }.Start();
+        }
+
+        void Listen()
+        {
+            while (!stopping)
+            {
+                try
+                {
+                    server.WaitForConnection();
+                    // Only a single-byte capture message is supported.
+                    byte[] command = new byte[2];
+                    var read = server.BeginRead(command, 0, command.Length, null, null);
+                    using (var ready = read.AsyncWaitHandle)
+                    {
+                        if (!ready.WaitOne(1000))
+                        {
+                            server.Disconnect();
+                            server.EndRead(read);
+                            continue;
+                        }
+                        if (server.EndRead(read) == 1 && server.IsMessageComplete && command[0] == 1 && !stopping)
+                            dispatcher.BeginInvoke(new Action(Capture));
+                    }
+                }
+                catch (IOException) { }
+                catch (InvalidOperationException) { if (!stopping) return; }
+                finally
+                {
+                    try { if (!stopping && server.IsConnected) server.Disconnect(); }
+                    catch (IOException) { }
+                    catch (ObjectDisposedException) { }
+                }
+            }
+        }
+
+        void Capture()
+        {
+            if (stopping) return;
+            if (active != null) { active.Activate(); return; }
+            try
+            {
+                active = create();
+                active.FormClosed += delegate { active = null; };
+                active.Show();
+            }
+            catch (Exception ex)
+            {
+                if (active != null) active.Dispose();
+                active = null;
+                tray.ShowBalloonTip(3000, "无法截图", ex.Message, ToolTipIcon.Warning);
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !stopping)
+            {
+                stopping = true;
+                server.Dispose();
+                if (active != null) active.Close();
+                tray.Visible = false;
+                tray.Dispose();
+                icon.Dispose();
+                menu.Dispose();
+                dispatcher.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+}
