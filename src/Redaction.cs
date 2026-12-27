@@ -56,9 +56,15 @@ namespace QuickShot
         {
             foreach (var code in codes)
             {
+                if (code.Bounds.IsEmpty) continue;
                 Rectangle rect=Rectangle.Ceiling(code.Bounds);
                 int margin=Math.Max(10,Math.Max(rect.Width,rect.Height)/3);
-                Add(Rectangle.Inflate(rect,margin,margin),"条码","code:"+code.Text);
+                // Linear decoders return only one scan line. Cover the entire
+                // perpendicular axis so another scan line cannot reveal the value.
+                Rectangle area=Rectangle.Inflate(rect,margin,margin);
+                if (rect.Height==1) { area.Y=0; area.Height=bounds.Height; }
+                if (rect.Width==1) { area.X=0; area.Width=bounds.Width; }
+                Add(area,"条码","code:"+code.Text);
             }
         }
 

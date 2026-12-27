@@ -36,6 +36,10 @@ namespace QuickShot
                         if (!new RectangleF(0,0,image.Width,image.Height).Contains(box)) return 3;
                         if (kind==ZXing.BarcodeFormat.CODE_128 || kind==ZXing.BarcodeFormat.EAN_13)
                             if ((box.Width > box.Height) != (turn%2==0)) return 4;
+                        var plan = new RedactionPlan(image.Size);
+                        plan.AddCodes(codes);
+                        using (var masked = plan.Flatten(image))
+                            if (BarcodeWindow.Decode(masked).Length != 0) return 5;
                         image.RotateFlip(RotateFlipType.Rotate90FlipNone);
                     }
                 }
