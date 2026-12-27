@@ -10,7 +10,7 @@ if (-not (Test-Path $csc)) {
 
 & $csc /nologo /optimize+ /target:winexe /out:$out `
        /recurse:"$src\*.cs" `
-       /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.dll `
+       /r:System.Runtime.Serialization.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.dll `
        /win32icon:"$icon"
 
 if ($LASTEXITCODE -eq 0) {

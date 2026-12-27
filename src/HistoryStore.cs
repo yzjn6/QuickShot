@@ -1,0 +1,195 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Security.AccessControl;
+using System.Security.Principal;
+
+namespace QuickShot
+{
+    internal static class JsonFile
+    {
+        internal static T Read<T>(string path)
+        {
+            using (var input = File.OpenRead(path))
+            {
+                if (input.Length > 1024 * 1024) throw new InvalidDataException();
+                return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(input);
+            }
+        }
+
+        internal static void Write<T>(string path, T value)
+        {
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    new DataContractJsonSerializer(typeof(T)).WriteObject(output, value);
+                    output.Flush(true);
+                }
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+    }
+
+    [DataContract]
+    internal sealed class HistoryOptions
+    {
+        [DataMember] internal int Version = 1;
+        [DataMember] internal bool Enabled = true;
+        [DataMember] internal bool Editable;
+        [DataMember] internal int Count = 100;
+        [DataMember] internal int Megabytes = 500;
+
+        internal void Validate()
+        {
+            if (Version != 1 || Count < 1 || Count > 2000 || Megabytes < 1 || Megabytes > 16384)
+                throw new InvalidDataException("历史设置无效");
+        }
+    }
+
+    [DataContract]
+    internal sealed class HistoryEntry
+    {
+        [DataMember] internal int Version = 1;
+        [DataMember] internal Guid Id = Guid.NewGuid();
+        [DataMember] internal DateTime Created = DateTime.UtcNow;
+        [DataMember] internal string Action;
+        [DataMember] internal string ExportPath;
+        [DataMember] internal int X, Y, Width, Height;
+        [DataMember] internal bool Editable;
+        [DataMember] internal string Tags = "";
+        internal string Label { get { return Created.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") + "   " +
+            Width + " × " + Height + "   " + Action + (Editable ? " · 可编辑" : " · 平面图"); } }
+    }
+
+    internal sealed class HistoryStore
+    {
+        readonly string root, config;
+        internal HistoryOptions Options { get; private set; }
+        internal bool Sensitive;
+        internal bool CanRecord { get { return Options.Enabled && !Sensitive; } }
+        internal event Action Changed;
+
+        internal HistoryStore(string folder)
+        {
+            root = Path.Combine(folder, "history", "items");
+            config = Path.Combine(folder, "history.json");
+            Options = new HistoryOptions();
+            if (File.Exists(config))
+            {
+                try
+                {
+                    var options = JsonFile.Read<HistoryOptions>(config);
+                    options.Validate();
+                    Options = options;
+                }
+                catch { Options.Enabled = false; }
+            }
+        }
+
+        internal void Configure(HistoryOptions options)
+        {
+            options.Validate();
+            Directory.CreateDirectory(Path.GetDirectoryName(config));
+            JsonFile.Write(config, options);
+            Options = options;
+            Trim();
+            Notify();
+        }
+
+        string FileFor(Guid id, string extension) { return Path.Combine(root, id.ToString("N") + extension); }
+        internal string Preview(Guid id) { return FileFor(id, ".png"); }
+        internal PinDocument Load(Guid id) { return ProjectFile.Read(FileFor(id, ".qsp")); }
+
+        internal List<HistoryEntry> Entries()
+        {
+            var entries = new List<HistoryEntry>();
+            if (!Directory.Exists(root)) return entries;
+            foreach (var file in Directory.GetFiles(root, "*.json"))
+            {
+                Guid id;
+                if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out id)) continue;
+                try
+                {
+                    var entry = JsonFile.Read<HistoryEntry>(file);
+                    if (entry != null && entry.Version == 1 && entry.Id == id && File.Exists(FileFor(id, ".qsp")))
+                        entries.Add(entry);
+                }
+                catch (Exception ex)
+                {
+                    if (!(ex is IOException || ex is InvalidDataException || ex is SerializationException ||
+                        ex is UnauthorizedAccessException || ex is System.Xml.XmlException || ex is FormatException)) throw;
+                }
+            }
+            entries.Sort((a,b) => b.Created.CompareTo(a.Created));
+            return entries;
+        }
+
+        internal void Record(PinDocument document, string action, string path)
+        {
+            if (!CanRecord) return;
+            if (!Directory.Exists(root))
+            {
+                var security = new DirectorySecurity();
+                security.SetAccessRuleProtection(true, false);
+                using (var identity = WindowsIdentity.GetCurrent())
+                    security.AddAccessRule(new FileSystemAccessRule(identity.User, FileSystemRights.FullControl,
+                        InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+                Directory.CreateDirectory(root, security);
+            }
+            var area = document.Area;
+            var entry = new HistoryEntry { Action=action, ExportPath=path, X=area.X, Y=area.Y, Width=area.Width,
+                Height=area.Height, Editable=Options.Editable && document.Original != null };
+            try
+            {
+                ProjectFile.Write(FileFor(entry.Id, ".qsp"), document, entry.Editable);
+                double ratio = Math.Min(1, Math.Min(160.0 / area.Width, 100.0 / area.Height));
+                using (var preview = new Bitmap(document.Image, Math.Max(1,(int)(area.Width * ratio)), Math.Max(1,(int)(area.Height * ratio))))
+                    ImageFiles.Save(preview, Preview(entry.Id), ImageFormat.Png, false);
+                JsonFile.Write(FileFor(entry.Id, ".json"), entry);
+            }
+            catch { Remove(entry.Id); throw; }
+            Trim();
+            Notify();
+        }
+
+        void Trim()
+        {
+            long total = 0;
+            int kept = 0;
+            foreach (var item in Entries())
+            {
+                long size = 0;
+                foreach (string ext in new[] { ".qsp", ".png", ".json" })
+                {
+                    var info = new FileInfo(FileFor(item.Id, ext));
+                    if (info.Exists) size += info.Length;
+                }
+                if (kept >= Options.Count || total + size > Options.Megabytes * 1048576L) Remove(item.Id);
+                else { total += size; kept++; }
+            }
+        }
+
+        void Remove(Guid id)
+        {
+            File.Delete(FileFor(id, ".json"));
+            File.Delete(FileFor(id, ".qsp"));
+            File.Delete(Preview(id));
+        }
+
+        internal void Delete(IEnumerable<Guid> ids)
+        {
+            foreach (var id in ids) Remove(id);
+            Notify();
+        }
+
+        void Notify() { if (Changed != null) Changed(); }
+    }
+}
