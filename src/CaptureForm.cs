@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.IO;
 using System.Windows.Forms;
 
 namespace QuickShot
@@ -1357,7 +1358,7 @@ namespace QuickShot
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
-            bar.Controls.Add(MakeActionButton(Symbol.Save, "保存 (Ctrl+S)", delegate { SaveToFile(); }));
+            bar.Controls.Add(MakeActionButton(Symbol.Save, "保存为… (Ctrl+S)", delegate { SaveToFile(); }));
             if (_returnPng)
             {
                 IconButton copy = MakeActionButton(Symbol.Copy, "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
@@ -1701,14 +1702,49 @@ namespace QuickShot
 
         void SaveToFile()
         {
-            using (SaveFileDialog dlg = new SaveFileDialog())
+            using (var dlg = new SaveFileDialog())
             {
-                dlg.Filter = "PNG 图片|*.png";
-                dlg.FileName = "QuickShot_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png";
-                if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                using (Bitmap bmp = RenderResult())
+                dlg.Filter = "PNG 图片|*.png|JPEG 图片|*.jpg;*.jpeg";
+                dlg.FileName = "QuickShot_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                dlg.OverwritePrompt = false;
+                dlg.RestoreDirectory = true;
+                string memory = Path.Combine(_folder, "last-save-directory.txt");
+                try
                 {
-                    bmp.Save(dlg.FileName, ImageFormat.Png);
+                    if (File.Exists(memory)) dlg.InitialDirectory = File.ReadAllText(memory);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                while (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    string ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
+                    if (ext != ".png" && ext != ".jpg" && ext != ".jpeg")
+                    {
+                        MessageBox.Show(this, "请使用 .png、.jpg 或 .jpeg 扩展名。", "QuickShot");
+                        continue;
+                    }
+                    try
+                    {
+                        bool replace = File.Exists(dlg.FileName);
+                        if (replace && MessageBox.Show(this, "确认替换已有文件？\n" + dlg.FileName,
+                            "保存为", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                            MessageBoxDefaultButton.Button2) != DialogResult.Yes) continue;
+                        using (Bitmap bmp = RenderResult())
+                            ImageFiles.Save(bmp, dlg.FileName, ext == ".png" ? ImageFormat.Png : ImageFormat.Jpeg, replace);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, "保存失败，请选择其他位置。\n" + ex.Message, "QuickShot");
+                        continue;
+                    }
+                    try
+                    {
+                        Directory.CreateDirectory(_folder);
+                        File.WriteAllText(memory, Path.GetDirectoryName(dlg.FileName));
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    return;
                 }
             }
         }
