@@ -29,6 +29,38 @@ namespace QuickShot
 
         static void Main()
         {
+            foreach (bool horizontal in new[] { false,true })
+            using (var a=Page(0,41))
+            using (var b=Page(93,41))
+            using (var c=Page(175,41))
+            {
+                if (horizontal) foreach (var frame in new[] {a,b,c}) frame.RotateFlip(RotateFlipType.Rotate90FlipX);
+                using (var buffer=new ScrollBuffer(a,horizontal))
+                {
+                    Check(buffer.Append(b,1).Status==ScrollStatus.Added,"append");
+                    Check(buffer.Append(c,2).Status==ScrollStatus.Added,"append 2");
+                    Check(buffer.Append(b,3).Status==ScrollStatus.Reverse,"reverse");
+                    using (var output=buffer.Flatten())
+                    using (var part=buffer.Render(100,290))
+                    using (var preview=buffer.Preview())
+                    {
+                        Check(output.Size==buffer.Size && (horizontal?output.Width:output.Height)==495,"dimensions");
+                        for (int y=0;y<495;y++) for (int x=0;x<240;x++)
+                        {
+                            var frame=y<220 ? a : y<345 ? b : c;
+                            int row=y-(frame==a ? 0 : frame==b ? 93 : 175);
+                            Color expected=horizontal ? frame.GetPixel(row,x) : frame.GetPixel(x,row);
+                            Check((horizontal ? output.GetPixel(y,x) : output.GetPixel(x,y))==expected,"seam "+x+","+y);
+                            if (y>=100 && y<390)
+                                Check((horizontal ? part.GetPixel(y-100,x) : part.GetPixel(x,y-100))==expected,"segment");
+                        }
+                    }
+                    Check(buffer.Undo() && buffer.Undo() && !buffer.Undo() && buffer.Size==a.Size,"rollback");
+                    Check(buffer.Append(b,4).Status==ScrollStatus.Added,"resume");
+                }
+                using (var limited=new ScrollBuffer(a,horizontal,100))
+                    Check(limited.Append(b,1).Status==ScrollStatus.Limit && limited.Size==a.Size,"memory budget");
+            }
             using (var a=Page(0,41))
             using (var b=Page(93,41))
             using (var c=Page(180,15))
