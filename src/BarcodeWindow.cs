@@ -6,6 +6,41 @@ using System.Windows.Forms;
 
 namespace QuickShot
 {
+    internal sealed partial class CaptureForm
+    {
+        bool readingCodes;
+
+        async void ScanCodes()
+        {
+            if (readingCodes || GestureBusy) return;
+            readingCodes=true;
+            var area=_sel;
+            try
+            {
+                BarcodeWindow.Code[] codes;
+                using (var image=RenderResult())
+                    codes=await System.Threading.Tasks.Task.Run(delegate { return BarcodeWindow.Decode(image); });
+                if (IsDisposed || !Visible || area!=_sel || !_selected || GestureBusy) return;
+                if (codes.Length==0) { InlineHint("未发现二维码或条码，可调整选区再试"); return; }
+                var menu=new ContextMenuStrip { ShowImageMargin=false, BackColor=Theme.Bg, ForeColor=Theme.Icon };
+                foreach (var code in codes)
+                {
+                    string value=code.Text;
+                    string caption=value.Replace("\r"," ").Replace("\n"," ");
+                    if (caption.Length>48) caption=caption.Substring(0,48)+"…";
+                    menu.Items.Add("复制   "+caption.Replace("&","&&"),null,delegate {
+                        try { Clipboard.SetText(value); InlineHint("已复制"); }
+                        catch { InlineHint("剪贴板正忙，请重试"); }
+                    });
+                }
+                menu.Closed+=delegate { if (IsHandleCreated) BeginInvoke(new Action(menu.Dispose)); };
+                menu.Show(this,PointToClient(MousePosition));
+            }
+            catch (Exception) { if (!IsDisposed) InlineHint("条码识别失败，请重试"); }
+            finally { readingCodes=false; }
+        }
+    }
+
     internal static class BarcodeWindow
     {
         static readonly Lazy<Assembly> Decoder = new Lazy<Assembly>(delegate {

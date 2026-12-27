@@ -1568,7 +1568,7 @@ namespace QuickShot
                 using (var dialog=new RedactionWindow(image)) dialog.ShowDialog(this);
             }));
             bar.Controls.Add(MakeActionButton(Symbol.Barcode, "识别二维码或条码", delegate {
-                using (var image = RenderResult()) BarcodeWindow.Show(this, image);
+                ScanCodes();
             }));
             bar.Controls.Add(MakeActionButton(Symbol.Ocr, "文字识别 (Shift+C)\n识别并复制退出 (Ctrl+Shift+C)", delegate { Recognize(false); }));
             bar.Controls.Add(MakeSeparator(bs));
