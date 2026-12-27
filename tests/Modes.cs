@@ -18,6 +18,13 @@ namespace QuickShot {
     var confirm=buttons[buttons.Count-1] as IconButton;
     if(confirm==null || confirm.Text!="复制" || !confirm.Primary ||
        ((IconButton)buttons[buttons.Count-2]).Glyph!=Symbol.Close)return "fail:confirm";
+    f.toolbarAnchor=new Point(12,24);
+    f.LayoutToolbar();
+    if(f._toolbar.Top!=24 || f._toolbar.Left<8)return "fail:anchor";
+    f.toolbarAnchor=new Point(-500,900);
+    f.LayoutToolbar();
+    if(f._toolbar.Left!=8 || f._toolbar.Bottom>392)return "fail:clamp";
+    f.toolbarAnchor=null;
     Action<ToolKind> choose=k=>f.ApplyTool(k,f._toolBtns[Array.IndexOf(Tools,k)]);
     Action<int,int> draw=(x,y)=>{
      f.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,100,100,0));

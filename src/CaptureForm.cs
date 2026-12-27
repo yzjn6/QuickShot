@@ -1416,6 +1416,41 @@ namespace QuickShot
             Focus();
         }
 
+        Point? toolbarAnchor;
+
+        Control ToolbarGrip(int size)
+        {
+            var grip = new Panel { Width = size / 2, Height = size, Margin = Padding.Empty,
+                Cursor = Cursors.SizeAll, AccessibleName = "移动工具栏" };
+            _tip.SetToolTip(grip, "拖动工具栏，双击恢复自动定位");
+            grip.Paint += delegate(object sender, PaintEventArgs e) {
+                int d = Math.Max(2, size / 12);
+                using (var brush = new SolidBrush(Theme.DisabledIcon))
+                    for (int i = -1; i <= 1; i++)
+                        for (int j = 0; j < 2; j++)
+                            e.Graphics.FillEllipse(brush, grip.Width/2 + (2*j-1)*d - d/2,
+                                size/2 + i*3*d - d/2, d, d);
+            };
+            Point start = Point.Empty, origin = Point.Empty;
+            bool dragging = false;
+            grip.MouseDown += delegate(object sender, MouseEventArgs e) {
+                if (e.Button != MouseButtons.Left) return;
+                if (e.Clicks > 1) { toolbarAnchor = null; LayoutToolbar(); return; }
+                start = MousePosition;
+                origin = new Point(_toolbar.Left, _toolbar.Top + _mainBar.Top - 2);
+                dragging = grip.Capture = true;
+            };
+            grip.MouseMove += delegate {
+                if (!dragging) return;
+                Point now = MousePosition;
+                toolbarAnchor = new Point(origin.X + now.X - start.X, origin.Y + now.Y - start.Y);
+                LayoutToolbar();
+            };
+            grip.MouseCaptureChanged += delegate { if (!grip.Capture) dragging = false; };
+            grip.MouseUp += delegate { dragging = grip.Capture = false; };
+            return grip;
+        }
+
         void BuildMainBar()
         {
             int bs = (int)Math.Round(32f * IconFont.ToolbarScale);
@@ -1427,6 +1462,7 @@ namespace QuickShot
             bar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             bar.BackColor = Theme.Bg;
             bar.Padding = new Padding(5);
+            bar.Controls.Add(ToolbarGrip(bs));
 
             ToolKind[] kinds = Tools;
             Symbol[] icons = { Symbol.Move, Symbol.Rect, Symbol.Ellipse, Symbol.Arrow, Symbol.Number,
@@ -1553,6 +1589,7 @@ namespace QuickShot
 
         void HideToolbar()
         {
+            toolbarAnchor = null;
             _toolBtns = null;
             _colorCells = null;
             _subBar = null;
@@ -1781,10 +1818,17 @@ namespace QuickShot
             int h=mainH+extra+4;
             int reserve=mainH+4+(int)Math.Ceiling(46*IconFont.ToolbarScale);
             int below=_sel.Bottom-_vs.Top+8, above=_sel.Top-_vs.Top-8;
-            bool flip=monitor.Bottom-8-below<reserve;
-            if(flip && above-monitor.Top-8<reserve)above=monitor.Bottom-8;
+            int bottomSpace = monitor.Bottom - 8 - below, topSpace = above - monitor.Top - 8;
+            bool flip = bottomSpace < Math.Max(reserve,h) && topSpace > bottomSpace;
             int top=flip?above-h:below;
             int left=_sel.Right-_vs.Left-w;
+            if (toolbarAnchor.HasValue)
+            {
+                Point anchor = toolbarAnchor.Value;
+                left = anchor.X;
+                flip = anchor.Y + h > monitor.Bottom - 8;
+                top = anchor.Y - (flip ? extra : 0);
+            }
             _toolbar.SuspendLayout();
             _toolbar.Bounds=ClampToolbar(monitor,new Rectangle(left,top,w,h));
             _mainBar.Location=new Point(2,2+(flip?extra:0));
