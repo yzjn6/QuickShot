@@ -38,7 +38,7 @@ namespace QuickShot
             Controls.Add(Search);
             Controls.Add(header);
             AcceptButton=open;
-            Add("保存设置","主按钮 快速保存 保存为 文件名 模板 PNG JPEG 质量 背景 默认",delegate {
+            Add("保存设置","主按钮 快速保存 保存为 文件名 模板 PNG JPEG WebP 质量 背景 默认",delegate {
                 using(var dialog=new SaveSettings(folder))dialog.ShowDialog(this);
             });
             Add("全局快捷键","热键 截图 快速键 贴图 窗口 上次区域 全屏 冲突 清空",delegate {

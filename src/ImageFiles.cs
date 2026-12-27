@@ -24,27 +24,29 @@ namespace QuickShot
             var options=SaveOptions.Read(folder);
             string stem=SaveOptions.Stem(options.Quick,now);
             bool jpeg=options.Format==1;
+            var webp=options.Format==2?WebPOutput.Configured(folder):null;
             for (int i = 0; i < 10000; i++)
             {
-                string path = Path.Combine(directory, stem + (i == 0 ? "" : "_" + i) + (jpeg?".jpg":".png"));
+                string path = Path.Combine(directory, stem + (i == 0 ? "" : "_" + i) + (webp!=null?".webp":jpeg?".jpg":".png"));
                 if (File.Exists(path)) {
                     if(options.StopOnConflict)throw new IOException("同名文件已存在，未覆盖。");
                     continue;
                 }
-                try { Save(bitmap, path, jpeg?ImageFormat.Jpeg:ImageFormat.Png, false,options); return path; }
+                try { Save(bitmap, path, jpeg?ImageFormat.Jpeg:ImageFormat.Png, false,options,webp); return path; }
                 catch (IOException) { if (options.StopOnConflict || !File.Exists(path)) throw; }
             }
             throw new IOException("同名文件过多，请更换保存目录。");
         }
 
-        internal static void Save(Bitmap bitmap, string target, ImageFormat format, bool replace, SaveOptions options=null)
+        internal static void Save(Bitmap bitmap, string target, ImageFormat format, bool replace, SaveOptions options=null, MediaTool webp=null)
         {
             string temp = Path.Combine(Path.GetDirectoryName(target), ".qs-" + Guid.NewGuid().ToString("N") + ".tmp");
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 try
                 {
-                    if (format.Guid==ImageFormat.Jpeg.Guid)
+                    if(webp!=null)WebPOutput.Write(bitmap,stream,webp,options.Quality);
+                    else if (format.Guid==ImageFormat.Jpeg.Guid)
                     {
                         using (var flat=new Bitmap(bitmap.Width,bitmap.Height,PixelFormat.Format24bppRgb))
                         {

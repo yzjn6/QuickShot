@@ -80,6 +80,22 @@ namespace QuickShot
                         if(image.GetPixel(5,5).R>8 || image.RawFormat.Guid!=System.Drawing.Imaging.ImageFormat.Jpeg.Guid)return 15;
                     try { ImageFiles.QuickSave(bitmap,folder,now); return 16; }
                     catch(IOException) {}
+                    File.WriteAllText(Path.Combine(folder,"ffmpeg-path.txt"),Environment.GetEnvironmentVariable("QUICKSHOT_FFMPEG")??Path.GetFullPath("tools/ffmpeg.exe"));
+                    options.Format=2;
+                    options.Quality=100;
+                    page.LoadOptions(options);
+                    page.ApplyTo(folder);
+                    bitmap.SetPixel(12,12,Color.Coral);
+                    bitmap.SetPixel(8,8,Color.FromArgb(128,0,255,0));
+                    string webp=ImageFiles.QuickSave(bitmap,folder,now);
+                    if(!webp.EndsWith(".webp"))return 19;
+                    using(var stream=File.OpenRead(webp))
+                    using(var clip=new AnimatedWebP(stream).Decode(WebPOutput.Configured(folder)))
+                    {
+                        if(clip.Current.GetPixel(12,12).ToArgb()!=Color.Coral.ToArgb() ||
+                            clip.Current.GetPixel(0,0).A!=0 || clip.Current.GetPixel(8,8).A!=128)return 20;
+                    }
+                    Console.WriteLine("lossless WebP color and alpha 0/128/255 ok");
                     options.Manual="../bad";
                     page.LoadOptions(options);
                     try { page.ApplyTo(folder); return 17; }

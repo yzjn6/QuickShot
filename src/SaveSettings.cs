@@ -34,7 +34,7 @@ namespace QuickShot
             {
                 if(!File.Exists(Path.Combine(folder,"settings.json")))return new SaveOptions();
                 var value=UserSettings.Read(folder).Save??new SaveOptions();
-                if(value.Format<0 || value.Format>1)value.Format=0;
+                if(value.Format<0 || value.Format>2)value.Format=0;
                 if(value.Quality<1 || value.Quality>100)value.Quality=90;
                 try { Stem(value.Manual,DateTime.Now); } catch(ArgumentException) { value.Manual=DefaultPattern; }
                 try { Stem(value.Quick,DateTime.Now); } catch(ArgumentException) { value.Quick=DefaultPattern; }
@@ -48,7 +48,7 @@ namespace QuickShot
     internal sealed class SaveSettings : Form
     {
         readonly ComboBox primary=Choice("保存为…","快速保存");
-        readonly ComboBox format=Choice("PNG","JPEG");
+        readonly ComboBox format=Choice("PNG","JPEG","WebP（需 FFmpeg）");
         readonly NumericUpDown quality=new NumericUpDown { Minimum=1,Maximum=100,Width=90 };
         readonly CheckBox remember=new CheckBox { Text="记住上次手动保存目录",AutoSize=true };
         readonly CheckBox keep=new CheckBox { Text="手动保存后继续编辑",AutoSize=true };
@@ -82,7 +82,7 @@ namespace QuickShot
             };
             row("保存按钮",primary);
             row("默认图片格式",format);
-            row("JPEG 质量",quality);
+            row("JPEG / WebP 质量",quality);
             row("",dark);
             row("手动保存名称",manual);
             row("",remember);

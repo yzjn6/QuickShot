@@ -27,7 +27,7 @@ namespace QuickShot
             string path=File.Exists(config) ? File.ReadAllText(config) : Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tools","ffmpeg.exe");
             if (!File.Exists(path))
             {
-                using (var picker=new OpenFileDialog { Title="选择受信任的 FFmpeg 程序（录屏或 WebP 贴图需要）",Filter="FFmpeg|ffmpeg*.exe",RestoreDirectory=true })
+                using (var picker=new OpenFileDialog { Title="选择受信任的 FFmpeg 程序（录屏或 WebP 需要）",Filter="FFmpeg|ffmpeg*.exe",RestoreDirectory=true })
                 {
                     if (picker.ShowDialog(owner)!=DialogResult.OK) return null;
                     path=picker.FileName;

@@ -1915,7 +1915,7 @@ namespace QuickShot
         {
             using (var dlg = new SaveFileDialog())
             {
-                dlg.Filter = "PNG 图片|*.png|JPEG 图片|*.jpg;*.jpeg";
+                dlg.Filter = "PNG 图片|*.png|JPEG 图片|*.jpg;*.jpeg|WebP 图片|*.webp";
                 var options=SaveOptions.Read(_folder);
                 dlg.FilterIndex=options.Format+1;
                 dlg.FileName=SaveOptions.Stem(options.Manual,DateTime.Now);
@@ -1931,9 +1931,9 @@ namespace QuickShot
                 while (dlg.ShowDialog(this) == DialogResult.OK)
                 {
                     string ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
-                    if (ext != ".png" && ext != ".jpg" && ext != ".jpeg")
+                    if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".webp")
                     {
-                        MessageBox.Show(this, "请使用 .png、.jpg 或 .jpeg 扩展名。", "QuickShot");
+                        MessageBox.Show(this, "请使用 .png、.jpg、.jpeg 或 .webp 扩展名。", "QuickShot");
                         continue;
                     }
                     try
@@ -1944,7 +1944,9 @@ namespace QuickShot
                             MessageBoxDefaultButton.Button2) != DialogResult.Yes) continue;
                         using (Bitmap bmp = RenderResult())
                         {
-                            ImageFiles.Save(bmp, dlg.FileName, ext == ".png" ? ImageFormat.Png : ImageFormat.Jpeg, replace,options);
+                            var webp=ext==".webp"?MediaTool.Choose(this,_folder):null;
+                            if(ext==".webp" && webp==null)continue;
+                            ImageFiles.Save(bmp,dlg.FileName,ext==".jpg" || ext==".jpeg" ? ImageFormat.Jpeg : ImageFormat.Png,replace,options,webp);
                             RecordOutput(bmp, "保存为", dlg.FileName);
                         }
                     }
