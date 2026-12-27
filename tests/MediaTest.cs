@@ -6,6 +6,51 @@ namespace QuickShot
 {
     static class MediaTest
     {
+        static void Preview(MediaTool tool,string list,string folder)
+        {
+            File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
+            using (var window=new RecordingPreview(tool,list,2,folder))
+            using (var timer=new System.Windows.Forms.Timer { Interval=150 })
+            {
+                var view=(System.Windows.Forms.PictureBox)window.Controls[0];
+                var timeline=(System.Windows.Forms.TrackBar)window.Controls[1];
+                var actions=window.Controls[3];
+                Action<string> click=label=>{
+                    foreach (System.Windows.Forms.Control button in actions.Controls)
+                        if (button is System.Windows.Forms.Button && button.Text==label)
+                        { ((System.Windows.Forms.Button)button).PerformClick(); return; }
+                };
+                int step=0,ticks=0;
+                timer.Tick+=delegate {
+                    if (++ticks>100)
+                    {
+                        Console.Error.WriteLine("preview timeout: "+window.Controls[2].Text);
+                        Environment.Exit(1);
+                    }
+                    if (step==0 && view.Image!=null)
+                    {
+                        click("播放");
+                        step++;
+                    }
+                    else if (step==1 && timeline.Value>=250)
+                    {
+                        click("暂停");
+                        click("设为起点");
+                        timeline.Value=1500;
+                        click("设为终点");
+                        click("快速保存");
+                        step++;
+                    }
+                    else if (step==2 && window.Saved) { timer.Stop(); window.Close(); }
+                };
+                timer.Start();
+                window.ShowDialog();
+                if (!window.Saved || Directory.GetFiles(folder,"QuickShot_*.mp4").Length!=1) throw new Exception("preview");
+                Console.WriteLine("live preview, play, pause, trim, quick export ok");
+            }
+        }
+
+        [STAThread]
         static void Main(string[] args)
         {
             var tool=new MediaTool(args[0]);
@@ -35,6 +80,7 @@ namespace QuickShot
                 tool.Run("-f lavfi -i testsrc2=size=640x360:rate=30 -t 1 -c:v libx264 -preset ultrafast "+MediaTool.Quote(parts[i]),token);
             }
             string list=MediaTool.Playlist(folder,parts);
+            Preview(tool,list,folder);
             foreach (string ext in new[] {".mp4",".gif",".webp"})
             {
                 string path=Path.Combine(folder,"裁剪"+ext);
