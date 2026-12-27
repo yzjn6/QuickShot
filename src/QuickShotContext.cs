@@ -155,12 +155,16 @@ namespace QuickShot
             tray.Visible = true;
             pins.AttachSession(menu, folder, tray);
             menu.Items.Add(exit);
+            string diagnostics=Path.Combine(folder,"settings-recovery.log");
+            DateTime lastRecovery=File.GetLastWriteTimeUtc(diagnostics);
             string warning = key.Load();
             foreach (var binding in extraKeys)
             {
                 string problem=binding.Load();
                 if (problem!=null) warning=problem;
             }
+            if(File.GetLastWriteTimeUtc(diagnostics)!=lastRecovery)
+                tray.ShowBalloonTip(5000,"部分设置已恢复","详情见配置目录中的 settings-recovery.log。",ToolTipIcon.Warning);
             if (warning != null) tray.ShowBalloonTip(3000, "部分全局快捷键未启用", warning, ToolTipIcon.Warning);
             new Thread(Listen) { IsBackground = true }.Start();
         }

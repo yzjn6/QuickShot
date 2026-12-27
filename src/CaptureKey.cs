@@ -12,7 +12,7 @@ namespace QuickShot
         [DllImport("user32.dll")]
         static extern bool UnregisterHotKey(IntPtr hwnd, int id);
 
-        readonly string file;
+        readonly string folder,name;
         readonly Action capture;
         int id;
         internal Keys Current { get; private set; }
@@ -23,7 +23,8 @@ namespace QuickShot
         {
             this.title=title;
             this.preset=preset;
-            file = Path.Combine(folder, name+"-key.v1");
+            this.folder=folder;
+            this.name=name;
             capture = action;
             CreateHandle(new CreateParams { Parent = new IntPtr(-3) });
         }
@@ -32,13 +33,23 @@ namespace QuickShot
         {
             try
             {
-                if (!File.Exists(file)) return null;
+                string raw;
+                if (!UserSettings.Read(folder).KeysByAction.TryGetValue(name,out raw))return null;
                 int value;
-                if (!int.TryParse(File.ReadAllText(file), out value)) return "快捷键配置无效";
+                if (!int.TryParse(raw,out value))return "快捷键配置无效";
                 return Apply((Keys)value, false);
             }
             catch (IOException) { return "无法读取快捷键"; }
             catch (UnauthorizedAccessException) { return "无法读取快捷键"; }
+        }
+
+        internal static bool Valid(Keys keys)
+        {
+            Keys key=keys&Keys.KeyCode;
+            return keys==Keys.None || ((keys & ~(Keys.Control|Keys.Alt|Keys.Shift|Keys.KeyCode))==0 &&
+                (keys&(Keys.Control|Keys.Alt|Keys.Shift))!=0 &&
+                ((key>=Keys.A && key<=Keys.Z) || (key>=Keys.D0 && key<=Keys.D9) ||
+                (key>=Keys.F1 && key<=Keys.F11) || key==Keys.PrintScreen));
         }
 
         internal string Apply(Keys keys, bool save)
@@ -48,10 +59,7 @@ namespace QuickShot
             bool register = keys != Keys.None && keys != Current;
             if (register)
             {
-                if ((keys & ~(Keys.Control | Keys.Alt | Keys.Shift | Keys.KeyCode)) != 0 ||
-                    (keys & (Keys.Control | Keys.Alt | Keys.Shift)) == 0 ||
-                    !((key >= Keys.A && key <= Keys.Z) || (key >= Keys.D0 && key <= Keys.D9) ||
-                      (key >= Keys.F1 && key <= Keys.F11) || key == Keys.PrintScreen))
+                if (!Valid(keys))
                     return "请用 Ctrl、Alt 或 Shift 搭配字母、数字、F1–F11 或 PrintScreen";
                 uint mods = 0x4000;
                 if ((keys & Keys.Control) != 0) mods |= 2;
@@ -63,15 +71,7 @@ namespace QuickShot
             {
                 if (save)
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(file));
-                    string temp = file + "." + Guid.NewGuid().ToString("N");
-                    try
-                    {
-                        File.WriteAllText(temp, ((int)keys).ToString());
-                        if (File.Exists(file)) File.Replace(temp, file, null);
-                        else File.Move(temp, file);
-                    }
-                    finally { if (File.Exists(temp)) File.Delete(temp); }
+                    UserSettings.Update(folder,settings=>settings.KeysByAction[name]=((int)keys).ToString());
                 }
             }
             catch (Exception ex)

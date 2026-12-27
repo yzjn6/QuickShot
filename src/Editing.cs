@@ -97,12 +97,16 @@ namespace QuickShot
         string _folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuickShot");
         void LoadTools()
         {
-            foreach(ToolKind k in Tools)
+            try
             {
-                string file=Path.Combine(_folder,k+".txt");
-                try { if(File.Exists(file))_settings[k]=File.ReadAllText(file); }
-                catch(IOException){} catch(UnauthorizedAccessException){}
+                var styles=UserSettings.Read(_folder).Styles;
+                foreach(ToolKind k in Tools)
+                {
+                    string value;
+                    if(styles.TryGetValue(k.ToString(),out value))_settings[k]=value;
+                }
             }
+            catch(IOException){} catch(UnauthorizedAccessException){}
         }
         int WidthValue()
         {
@@ -145,10 +149,11 @@ namespace QuickShot
         void SaveTools()
         {
             try {
-                foreach(ToolKind k in _dirty){
-                    Directory.CreateDirectory(_folder);
-                    File.WriteAllText(Path.Combine(_folder,k+".txt"),_settings[k]);
-                }
+                if(_dirty.Count==0)return;
+                UserSettings.Update(_folder,settings=>{
+                    foreach(ToolKind k in _dirty)settings.Styles[k.ToString()]=_settings[k];
+                });
+                _dirty.Clear();
             } catch(IOException){} catch(UnauthorizedAccessException){}
         }
         void SelectShape(ShapeBase s)
