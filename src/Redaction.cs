@@ -104,21 +104,38 @@ namespace QuickShot
         CancellationTokenSource cancel;
         bool closing;
 
+        Point ToSource(Point p)
+        {
+            return new Point(Math.Max(0,Math.Min(source.Width-1,(int)(p.X*(double)source.Width/picture.Width))),
+                Math.Max(0,Math.Min(source.Height-1,(int)(p.Y*(double)source.Height/picture.Height))));
+        }
+
         internal RedactionWindow(Bitmap image)
         {
+            ReaderStyle.Window(this);
             source=image;
             plan=new RedactionPlan(source.Size);
             Size=new Size(1000,680);
             StartPosition=FormStartPosition.CenterScreen;
             Text="本地遮挡 · 单击切换候选，拖动补框";
             var viewport=new Panel { Dock=DockStyle.Fill,AutoScroll=true,BackColor=Color.FromArgb(45,48,52) };
-            picture.Size=image.Size;
+            Action fit=delegate {
+                float ratio=Math.Min(1f,Math.Min((float)viewport.ClientSize.Width/image.Width,
+                    (float)viewport.ClientSize.Height/image.Height));
+                picture.Size=new Size(Math.Max(1,(int)(image.Width*ratio)),Math.Max(1,(int)(image.Height*ratio)));
+                picture.Location=new Point((viewport.Width-picture.Width)/2,(viewport.Height-picture.Height)/2);
+                picture.Invalidate();
+            };
+            viewport.Resize+=delegate { fit(); };
+            viewport.AutoScroll=false;
+            fit();
             viewport.Controls.Add(picture);
             picture.Paint+=PaintResult;
-            picture.MouseDown+=delegate(object sender,MouseEventArgs e) { origin=e.Location; selection=Rectangle.Empty; };
+            picture.MouseDown+=delegate(object sender,MouseEventArgs e) { origin=ToSource(e.Location); selection=Rectangle.Empty; };
             picture.MouseMove+=delegate(object sender,MouseEventArgs e) {
                 if (cancel!=null || e.Button!=MouseButtons.Left) return;
-                selection=Rectangle.FromLTRB(Math.Min(origin.X,e.X),Math.Min(origin.Y,e.Y),Math.Max(origin.X,e.X),Math.Max(origin.Y,e.Y));
+                Point end=ToSource(e.Location);
+                selection=Rectangle.FromLTRB(Math.Min(origin.X,end.X),Math.Min(origin.Y,end.Y),Math.Max(origin.X,end.X)+1,Math.Max(origin.Y,end.Y)+1);
                 picture.Invalidate();
             };
             picture.MouseUp+=delegate(object sender,MouseEventArgs e) {
@@ -126,7 +143,7 @@ namespace QuickShot
                 if (selection.Width>=3 && selection.Height>=3) plan.AddManual(selection);
                 else
                 {
-                    var item=plan.Items.FindLast(c=>c.Area.Contains(e.Location));
+                    var item=plan.Items.FindLast(c=>c.Area.Contains(ToSource(e.Location)));
                     if (item!=null) plan.Toggle(item,linked.Checked);
                 }
                 selection=Rectangle.Empty;
@@ -136,6 +153,10 @@ namespace QuickShot
             copy=new Button { Text="复制遮挡图",AutoSize=true,Enabled=false };
             save=new Button { Text="保存遮挡图…",AutoSize=true,Enabled=false };
             var close=new Button { Text="取消",AutoSize=true };
+            ReaderStyle.Action(copy,true);
+            ReaderStyle.Action(save,false);
+            ReaderStyle.Action(close,false);
+            linked.Margin=reveal.Margin=new Padding(10,9,12,0);
             close.Click+=delegate { Close(); };
             copy.Click+=delegate { Export(false); };
             save.Click+=delegate { Export(true); };
@@ -156,18 +177,18 @@ namespace QuickShot
             string warning="";
             try
             {
-                var detected=await Task.Run(delegate {
-                    var result=new RedactionPlan(source.Size);
+                RedactionPlan detected;
+                using (var snapshot=(Bitmap)source.Clone())
+                detected=await Task.Run(delegate {
+                    var result=new RedactionPlan(snapshot.Size);
                     try
                     {
-                        var tags=LocalOcr.Languages();
-                        if (tags.Count>0) result.AddText(LocalOcr.Read(source,tags[0],token));
-                        else warning="未安装 OCR 语言包。";
+                        result.AddText(ScreenOcr.Read(snapshot,ScreenOcr.Auto,token));
                     }
                     catch (OperationCanceledException) { throw; }
                     catch { warning="文字识别失败。"; }
                     token.ThrowIfCancellationRequested();
-                    try { result.AddCodes(BarcodeWindow.Decode(source)); }
+                    try { result.AddCodes(BarcodeWindow.Decode(snapshot)); }
                     catch { warning+="条码检测失败。"; }
                     return result;
                 });
@@ -186,8 +207,9 @@ namespace QuickShot
 
         void PaintResult(object sender,PaintEventArgs e)
         {
+            e.Graphics.DrawImage(source,picture.ClientRectangle);
             if (cancel!=null) return;
-            e.Graphics.DrawImageUnscaled(source,0,0);
+            e.Graphics.ScaleTransform((float)picture.Width/source.Width,(float)picture.Height/source.Height);
             foreach (var item in plan.Items)
             {
                 if (item.Enabled && !reveal.Checked) e.Graphics.FillRectangle(Brushes.Black,item.Area);
