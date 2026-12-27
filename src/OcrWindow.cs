@@ -21,6 +21,7 @@ namespace QuickShot
         readonly Button run;
         List<RecognizedLine> lines = new List<RecognizedLine>();
         CancellationTokenSource cancel;
+        List<RecognizedLine> displayed=new List<RecognizedLine>();
         List<RecognizedLine> initialLines;
         bool closing;
         readonly bool quick;
@@ -167,7 +168,8 @@ namespace QuickShot
                         lines = await Task.Run(delegate { return ScreenOcr.Read(input,tag,token); });
                 }
                 token.ThrowIfCancellationRequested();
-                output.Lines = lines.ConvertAll(line => line.Text).ToArray();
+                displayed=TextLayout.Rows(lines);
+                output.Lines = displayed.ConvertAll(line => line.Text).ToArray();
                 preview.Invalidate();
                 status.Text = lines.Count == 0 ? "没有识别到文字，可更换语言后重试。" : lines.Count + " 行";
                 if (quick && lines.Count > 0) { Copy(output.Text); copied=true; }
@@ -202,9 +204,10 @@ namespace QuickShot
                 if (text[i]=='\n') { last++; if (i<output.SelectionStart) first++; }
             using (var fill = new SolidBrush(Color.FromArgb(48,50,145,255)))
             using (var pen = new Pen(Color.DodgerBlue))
-                for (int i=Math.Max(0,first); i<=last && i<lines.Count; i++)
+                for (int i=Math.Max(0,first); i<=last && i<displayed.Count; i++)
                 {
-                    RectangleF box = Box(lines[i].Bounds);
+                    if (displayed[i].Bounds.IsEmpty) continue;
+                    RectangleF box = Box(displayed[i].Bounds);
                     e.Graphics.FillRectangle(fill,box);
                     e.Graphics.DrawRectangle(pen,box.X,box.Y,box.Width,box.Height);
                 }
@@ -212,9 +215,9 @@ namespace QuickShot
 
         void SelectLine(object sender, MouseEventArgs e)
         {
-            for (int i=0; i<lines.Count; i++)
+            for (int i=0; i<displayed.Count; i++)
             {
-                if (!Box(lines[i].Bounds).Contains(e.Location)) continue;
+                if (!Box(displayed[i].Bounds).Contains(e.Location)) continue;
                 var rows=output.Lines;
                 if (i>=rows.Length) return;
                 int start=0;

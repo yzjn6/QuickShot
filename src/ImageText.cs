@@ -15,8 +15,10 @@ namespace QuickShot
         readonly List<string> chars = new List<string>(), gaps = new List<string>();
         internal ImageText(List<RecognizedLine> lines)
         {
-            foreach (var line in lines)
+            string prefix="";
+            foreach (var line in TextLayout.Rows(lines))
             {
+                prefix+=Environment.NewLine;
                 int offset = 0;
                 foreach (var word in line.Words ?? new List<RecognizedLine>{line})
                 {
@@ -27,12 +29,13 @@ namespace QuickShot
                     {
                         int end = i+1<indices.Length ? indices[i+1] : word.Text.Length;
                         chars.Add(word.Text.Substring(indices[i],end-indices[i]));
-                        gaps.Add(i!=0 ? "" : offset==0 ? Environment.NewLine :
+                        gaps.Add(i!=0 ? "" : offset==0 ? prefix+line.Text.Substring(0,Math.Max(0,at)) :
                             at>offset ? line.Text.Substring(offset,at-offset) : "");
                         boxes.Add(Rectangle.FromLTRB(box.Left+box.Width*i/indices.Length,box.Top,
                             box.Left+box.Width*(i+1)/indices.Length,box.Bottom));
                     }
                     if (at>=0) offset = at+word.Text.Length;
+                    prefix="";
                 }
             }
         }

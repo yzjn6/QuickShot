@@ -46,6 +46,18 @@ namespace QuickShot
             Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){
                 Console.Error.WriteLine(e.Exception); Environment.Exit(91);
             };
+            var pieces=new System.Collections.Generic.List<RecognizedLine> {
+                new RecognizedLine { Text="Exception:",Bounds=new Rectangle(12,10,100,18) },
+                new RecognizedLine { Text="Demo.Load()",Bounds=new Rectangle(82,38,110,18) },
+                new RecognizedLine { Text="at",Bounds=new Rectangle(52,39,20,15) },
+                new RecognizedLine { Text=@"C:\demo.txt",Bounds=new Rectangle(12,94,110,18) }
+            };
+            var layout=TextLayout.Rows(pieces);
+            var drag=new ImageText(pieces);
+            string expected="Exception:"+Environment.NewLine+"    at Demo.Load()"+Environment.NewLine+Environment.NewLine+@"C:\demo.txt";
+            if (layout.Count!=4 || string.Join(Environment.NewLine,layout.ConvertAll(p=>p.Text))!=expected ||
+                drag.Range(drag.Hit(new Point(121,102),false),0)!=expected || pieces[1].Text!="Demo.Load()") return 7;
+            Console.WriteLine("split stack rows, indentation, empty line, reverse drag and source geometry ok");
             Console.WriteLine(string.Join(",",LocalOcr.Languages()));
             using (var image = new Bitmap(870,3300))
             using (var font = new Font("Microsoft YaHei",32))
