@@ -36,7 +36,7 @@ namespace QuickShot
                     bool done=scroll.Finished;
                     scroll=null;
                     if (IsDisposed || Disposing) return;
-                    if (done && _shapes.Count==0 && _past.Count==0) Quit();
+                    if (done && !HasAnnotationChanges) Quit();
                     else { Show(); Activate(); }
                 };
                 scroll.Show();

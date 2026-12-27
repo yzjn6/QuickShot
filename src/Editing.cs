@@ -14,6 +14,8 @@ namespace QuickShot
             internal int Index;
             internal ShapeBase Before, After;
             internal List<Change> Batch;
+            internal Rectangle FromArea, ToArea;
+            internal bool IsCrop { get { return !FromArea.IsEmpty; } }
         }
         readonly List<Change> _past = new List<Change>(), _future = new List<Change>();
         IconButton _undoButton, _redoButton;
@@ -37,12 +39,36 @@ namespace QuickShot
             _future.Clear();
             HistoryButtons();
         }
+        bool HasAnnotationChanges
+        {
+            get { return _shapes.Count>0 || _past.Exists(change=>!change.IsCrop) || _textBox!=null; }
+        }
+
+        void RecordCrop(Rectangle before)
+        {
+            if (before==_sel) return;
+            PushChange(new Change { FromArea=before,ToArea=_sel });
+            ScanSelection();
+        }
+
         void Replay(bool redo)
         {
-            if (_drawing!=null || _dragHandle>=0 || _textBox!=null) return;
+            if (GestureBusy || _textBox!=null) return;
             List<Change> from=redo?_future:_past, to=redo?_past:_future;
             if (from.Count==0) return;
             Change c=from[from.Count-1];
+            if (c.IsCrop)
+            {
+                _sel=redo ? c.ToArea : c.FromArea;
+                _ctx.Selection=_sel;
+                from.RemoveAt(from.Count-1);
+                to.Add(c);
+                HistoryButtons();
+                ScanSelection();
+                LayoutToolbar();
+                Invalidate();
+                return;
+            }
             ShapeBase old = redo ? c.Before : c.After, next = redo ? c.After : c.Before;
             int at = old == null ? Math.Min(c.Index, _shapes.Count) : _shapes.FindIndex(s => s.Id == old.Id);
             if (at < 0 || (old == null && next != null && _shapes.Exists(s => s.Id == next.Id))) return;
@@ -211,7 +237,7 @@ namespace QuickShot
             if(s is ShapeEraser && !_rectMode)((ShapeEraser)s).BrushWidth=_eraseWidth;
             if(s is ShapeMosaic)((ShapeBrushBase)s).BrushWidth=_mosaicBrush;
             s.Commit(_ctx);
-            if(slider&&_sliderEditing&&_past.Count>0)_past[_past.Count-1].After=s.Snapshot();
+            if(slider&&_sliderEditing&&_past.Count>0&&!_past[_past.Count-1].IsCrop)_past[_past.Count-1].After=s.Snapshot();
             else Record(_shapes.IndexOf(s),old,s);
             _sliderEditing=slider && Control.MouseButtons==MouseButtons.Left;
             Invalidate();

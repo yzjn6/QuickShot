@@ -926,7 +926,7 @@ namespace QuickShot
                 _sel = AdjustCrop(_cropStart, _vs, _cropGrip, e.X + _vs.Left - _cropPointer.X, e.Y + _vs.Top - _cropPointer.Y);
                 _cropGrip = 0;
                 Capture = false;
-                ScanSelection();
+                RecordCrop(_cropStart);
                 LayoutToolbar();
                 _toolbar.Show();
                 Invalidate();
@@ -1168,8 +1168,9 @@ namespace QuickShot
                 if ((dx!=0 || dy!=0) && (keyData & (Keys.Control | Keys.Alt))==0)
                 {
                     if (applyEdit != null || mask!=null) return true;
+                    Rectangle before=_sel;
                     _sel = AdjustCrop(_sel,_vs,16,dx,dy);
-                    ScanSelection();
+                    RecordCrop(before);
                     LayoutToolbar();
                     Invalidate();
                     return true;
@@ -1648,7 +1649,7 @@ namespace QuickShot
 
         void RequestDiscard(bool exit)
         {
-            if (_shapes.Count == 0 && _past.Count == 0 && _textBox == null)
+            if (!HasAnnotationChanges)
             {
                 if (exit) Quit();
                 else BackToViewing();
