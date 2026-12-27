@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace QuickShot
 {
-    internal sealed class OcrWindow : Form
+    internal sealed partial class OcrWindow : Form
     {
         readonly Bitmap image;
         readonly PictureBox preview = new PictureBox { Dock=DockStyle.Fill, SizeMode=PictureBoxSizeMode.Zoom, BackColor=Color.FromArgb(38,40,44) };
@@ -62,7 +62,11 @@ namespace QuickShot
             Controls.Add(actions);
             preview.Image = image;
             preview.Paint += Highlight;
-            preview.MouseClick += SelectLine;
+            preview.MouseDown+=PreviewDown;
+            preview.MouseMove+=PreviewMove;
+            preview.MouseUp+=PreviewUp;
+            preview.MouseCaptureChanged+=delegate { if (!preview.Capture) anchor=-1; };
+            output.TextChanged+=delegate { synchronized=false; };
             actions.Controls.Add(language);
             run = Add("识别", delegate { if (cancel != null) cancel.Cancel(); else Start(); });
             var copy=Add("复制全部", delegate { Copy(output.SelectionLength>0 ? output.SelectedText : output.Text); });
@@ -170,6 +174,8 @@ namespace QuickShot
                 token.ThrowIfCancellationRequested();
                 displayed=TextLayout.Rows(lines);
                 output.Lines = displayed.ConvertAll(line => line.Text).ToArray();
+                selectionMap=new ImageText(lines);
+                synchronized=output.Text==string.Join("\n",displayed.ConvertAll(line=>line.Text));
                 preview.Invalidate();
                 status.Text = lines.Count == 0 ? "没有识别到文字，可更换语言后重试。" : lines.Count + " 行";
                 if (quick && lines.Count > 0) { Copy(output.Text); copied=true; }
@@ -198,6 +204,11 @@ namespace QuickShot
         void Highlight(object sender, PaintEventArgs e)
         {
             if (output.SelectionLength==0) return;
+            if (synchronized && selectionMap!=null)
+            {
+                selectionMap.HighlightOffsets(e.Graphics,output.SelectionStart,output.SelectionLength,Box);
+                return;
+            }
             string text=output.Text;
             int first=0,last=0;
             for (int i=0;i<Math.Min(text.Length,output.SelectionStart+output.SelectionLength-1);i++)
@@ -213,6 +224,49 @@ namespace QuickShot
                 }
         }
 
+        ImageText selectionMap;
+        int anchor=-1;
+        bool synchronized;
+
+        int Letter(Point point,bool nearest)
+        {
+            if (!synchronized || selectionMap==null || cancel!=null) return -1;
+            var area=Box(new Rectangle(Point.Empty,image.Size));
+            if (area.Width<=0 || area.Height<=0) return -1;
+            return selectionMap.Hit(new Point((int)Math.Floor((point.X-area.X)*image.Width/area.Width),
+                (int)Math.Floor((point.Y-area.Y)*image.Height/area.Height)),nearest);
+        }
+
+        void PreviewDown(object sender,MouseEventArgs e)
+        {
+            if (e.Button!=MouseButtons.Left || cancel!=null) return;
+            anchor=e.Clicks>1 ? -1 : Letter(e.Location,false);
+            if (anchor<0) { SelectLine(sender,e); return; }
+            preview.Capture=true;
+            PreviewMove(sender,e);
+        }
+
+        void PreviewMove(object sender,MouseEventArgs e)
+        {
+            int end=Letter(e.Location,anchor>=0);
+            preview.Cursor=end<0 ? Cursors.Default : Cursors.IBeam;
+            if (end<0 || anchor<0) return;
+            int start=selectionMap.StartOffset(Math.Min(anchor,end));
+            int length=selectionMap.EndOffset(Math.Max(anchor,end))-start;
+            if (output.SelectionStart==start && output.SelectionLength==length) return;
+            output.Select(start,length);
+            output.ScrollToCaret();
+        }
+
+        void PreviewUp(object sender,MouseEventArgs e)
+        {
+            if (anchor<0 || e.Button!=MouseButtons.Left) return;
+            PreviewMove(sender,e);
+            anchor=-1;
+            preview.Capture=false;
+            output.Focus();
+        }
+
         void SelectLine(object sender, MouseEventArgs e)
         {
             for (int i=0; i<displayed.Count; i++)
@@ -220,9 +274,16 @@ namespace QuickShot
                 if (!Box(displayed[i].Bounds).Contains(e.Location)) continue;
                 var rows=output.Lines;
                 if (i>=rows.Length) return;
-                int start=0;
-                for (int j=0;j<i;j++) start+=rows[j].Length+1;
-                output.Select(start,rows[i].Length);
+                int first=i,last=i;
+                if (e.Clicks>1)
+                {
+                    while (first>0 && rows[first-1].Length!=0) first--;
+                    while (last+1<rows.Length && rows[last+1].Length!=0) last++;
+                }
+                int start=0,length=0;
+                for (int j=0;j<first;j++) start+=rows[j].Length+1;
+                for (int j=first;j<=last;j++) length+=rows[j].Length+(j==last?0:1);
+                output.Select(start,length);
                 output.ScrollToCaret();
                 output.Focus();
                 return;

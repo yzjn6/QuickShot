@@ -11,11 +11,13 @@ namespace QuickShot
 {
     internal sealed class ImageText
     {
+        readonly List<int> offsets=new List<int>();
         readonly List<Rectangle> boxes = new List<Rectangle>();
         readonly List<string> chars = new List<string>(), gaps = new List<string>();
         internal ImageText(List<RecognizedLine> lines)
         {
             string prefix="";
+            int lineStart=0;
             foreach (var line in TextLayout.Rows(lines))
             {
                 prefix+=Environment.NewLine;
@@ -28,6 +30,7 @@ namespace QuickShot
                     for (int i=0; i<indices.Length; i++)
                     {
                         int end = i+1<indices.Length ? indices[i+1] : word.Text.Length;
+                        offsets.Add(lineStart+Math.Max(0,at)+indices[i]);
                         chars.Add(word.Text.Substring(indices[i],end-indices[i]));
                         gaps.Add(i!=0 ? "" : offset==0 ? prefix+line.Text.Substring(0,Math.Max(0,at)) :
                             at>offset ? line.Text.Substring(offset,at-offset) : "");
@@ -37,7 +40,18 @@ namespace QuickShot
                     if (at>=0) offset = at+word.Text.Length;
                     prefix="";
                 }
+                lineStart+=line.Text.Length+1;
             }
+        }
+
+        internal int StartOffset(int index) { return offsets[index]; }
+        internal int EndOffset(int index) { return offsets[index]+chars[index].Length; }
+
+        internal void HighlightOffsets(Graphics g,int start,int length,Func<Rectangle,RectangleF> project)
+        {
+            using (var fill=new SolidBrush(Color.FromArgb(92,36,137,255)))
+                for (int i=0;i<boxes.Count && offsets[i]<start+length;i++)
+                    if (EndOffset(i)>start) g.FillRectangle(fill,project(boxes[i]));
         }
 
         internal int Hit(Point point, bool nearest)

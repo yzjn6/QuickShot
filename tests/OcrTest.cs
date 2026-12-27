@@ -37,6 +37,27 @@ namespace QuickShot
         }
     }
 
+    internal sealed partial class OcrWindow
+    {
+        internal bool VerifyPreview()
+        {
+            if (!synchronized || displayed.Count<2) return false;
+            var box=Box(displayed[0].Bounds);
+            int y=(int)(box.Top+box.Height/2);
+            var left=new MouseEventArgs(MouseButtons.Left,1,(int)(box.Left+box.Width*.375),y,0);
+            var right=new MouseEventArgs(MouseButtons.Left,1,(int)(box.Left+box.Width*.625),y,0);
+            PreviewDown(preview,right);
+            PreviewMove(preview,left);
+            PreviewUp(preview,left);
+            if (output.SelectedText!="图测") return false;
+            PreviewDown(preview,new MouseEventArgs(MouseButtons.Left,2,left.X,left.Y,0));
+            if (output.SelectedText!="截图测试") return false;
+            output.SelectedText="截图测试修改";
+            PreviewDown(preview,left);
+            return output.SelectedText=="截图测试修改" && anchor<0;
+        }
+    }
+
     static class OcrTest
     {
         [STAThread]
@@ -93,13 +114,21 @@ namespace QuickShot
                 {
                     var split = (System.Windows.Forms.SplitContainer)view.Controls[0];
                     var output = (System.Windows.Forms.RichTextBox)split.Panel2.Controls[0];
+                    bool selectionOk=false;
                     int ticks = 0;
                     timer.Tick += delegate {
-                        if (output.Text.Contains("文件保存") || ++ticks > 100) view.Close();
+                        if (output.Text.Contains("文件保存"))
+                        {
+                            timer.Stop();
+                            selectionOk=view.VerifyPreview();
+                            view.Close();
+                        }
+                        else if (++ticks>100) view.Close();
                     };
                     timer.Start();
                     view.ShowDialog();
-                    if (!output.Text.Contains("截图测试") || output.ReadOnly) return 4;
+                    if (!output.Text.Contains("截图测试") || output.ReadOnly || !selectionOk) return 4;
+                    Console.WriteLine("preview reverse selection, block and edited fallback ok");
                     Console.WriteLine("OCR dialog and editable text ok");
                 }
             }
