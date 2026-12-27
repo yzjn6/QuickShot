@@ -33,7 +33,7 @@ namespace QuickShot
         {
             SecurityIdentifier user;
             using (var identity = WindowsIdentity.GetCurrent()) user = identity.User;
-            string name = "QuickShot." + user.Value + "." + System.Diagnostics.Process.GetCurrentProcess().SessionId;
+            string name = "QuickShot." + user.Value + "." + System.Diagnostics.Process.GetCurrentProcess().SessionId+AppStorage.InstanceSuffix();
             bool first;
             using (var mutex = new Mutex(false, @"Local\" + name, out first))
             {
@@ -71,7 +71,7 @@ namespace QuickShot
                 PipeOptions.Asynchronous, 64, 64, acl);
             dispatcher.CreateControl();
             menu.Items.Add("截图", null, delegate { dispatcher.BeginInvoke(new Action(Capture)); });
-            string folder = factory == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickShot") : Path.Combine(Path.GetTempPath(), name);
+            string folder = factory == null ? AppStorage.Root : Path.Combine(Path.GetTempPath(), name);
             history = new HistoryStore(folder);
             archive = new AutoArchive(folder,delegate(string message) {
                 if (!stopping) dispatcher.BeginInvoke(new Action(delegate {
@@ -169,7 +169,7 @@ namespace QuickShot
                 ExitThread();
             };
             tray.Icon = icon;
-            tray.Text = "QuickShot · 双击截图";
+            tray.Text = AppStorage.Portable ? "QuickShot 便携版 · 双击截图" : "QuickShot · 双击截图";
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { Capture(); };
             tray.Visible = true;

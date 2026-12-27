@@ -42,6 +42,15 @@ namespace QuickShot
             if (args.Length > 1 || !ValidMode(mode)) { Environment.ExitCode = 64; return; }
             if (mode == "--selftest") { RunSelfTest(boot); return; }
 
+            try { AppStorage.CheckWritable(); }
+            catch(Exception ex)
+            {
+                if(!(ex is System.IO.IOException || ex is UnauthorizedAccessException))throw;
+                Environment.ExitCode=73;
+                if(mode!="--stdout-png")MessageBox.Show("便携版 Data 目录不可写，请将程序解压到可写位置。","QuickShot");
+                return;
+            }
+
             using (Graphics g0 = Graphics.FromHwnd(IntPtr.Zero))
             {
                 IconFont.Scale = g0.DpiY / 96f;
@@ -56,8 +65,7 @@ namespace QuickShot
                 string detail = ErrorSummary(ex.Exception);
                 try
                 {
-                    string folder = System.IO.Path.Combine(Environment.GetFolderPath(
-                        Environment.SpecialFolder.LocalApplicationData), "QuickShot", "Logs");
+                    string folder = System.IO.Path.Combine(AppStorage.Root,"Logs");
                     System.IO.Directory.CreateDirectory(folder);
                     System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "last-error.log"), detail);
                 }

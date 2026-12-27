@@ -78,8 +78,7 @@ namespace QuickShot
                 switch (cards ? "" : Path.GetExtension(file).ToLowerInvariant())
                 {
                     case ".webp":
-                        var tool=WebPDecoder ?? MediaTool.Choose(null,Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuickShot"));
+                        var tool=WebPDecoder ?? MediaTool.Choose(null,AppStorage.Root);
                         if(tool==null)return true;
                         using(var stream=File.OpenRead(file))
                         {

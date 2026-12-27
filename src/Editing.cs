@@ -94,7 +94,7 @@ namespace QuickShot
         int magnification=2;
         bool connectLens=true, lensLayers=true;
         readonly Dictionary<ToolKind,string> _settings=new Dictionary<ToolKind,string>();
-        string _folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuickShot");
+        string _folder=AppStorage.Root;
         void LoadTools()
         {
             try

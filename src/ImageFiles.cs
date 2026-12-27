@@ -11,6 +11,7 @@ namespace QuickShot
         {
             string file = Path.Combine(folder, "quick-directory.txt");
             if (File.Exists(file)) return File.ReadAllText(file);
+            if(AppStorage.Portable && folder==AppStorage.Root)return Path.Combine(folder,"Pictures");
             string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
             if (string.IsNullOrEmpty(pictures)) throw new IOException("请先在托盘菜单设置快速保存目录。");
             return Path.Combine(pictures, "QuickShot");
