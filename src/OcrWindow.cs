@@ -27,13 +27,32 @@ namespace QuickShot
 
         internal OcrWindow(Bitmap source, bool quickCopy)
         {
+            ReaderStyle.Window(this);
             image = source;
+            output.Font=new Font("Microsoft YaHei UI",12f);
+            output.BorderStyle=BorderStyle.None;
+            output.BackColor=Theme.Bg;
+            output.ForeColor=Theme.Icon;
+            output.WordWrap=true;
+            status.Height=36;
+            status.Padding=new Padding(14,0,0,0);
+            actions.Padding=new Padding(10,9,10,9);
+            language.FlatStyle=FlatStyle.Flat;
+            language.Width=145;
+            language.Margin=new Padding(3,6,8,0);
+            search.Margin=new Padding(12,6,3,0);
+            search.AccessibleName="查找文字";
+            search.KeyDown+=delegate(object sender,KeyEventArgs e) {
+                if (e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true; FindNext(); }
+            };
             quick = quickCopy;
             Text = "QuickShot · 本地文字识别";
             StartPosition = FormStartPosition.CenterParent;
-            Size = new Size(1000,620);
+            Size = new Size(1120,700);
             MinimumSize = new Size(590,360);
             var split = new SplitContainer { Dock=DockStyle.Fill, Width=980, SplitterDistance=490 };
+            split.SplitterWidth=6;
+            split.Panel2.Padding=new Padding(18,14,16,10);
             split.Panel1.Controls.Add(preview);
             split.Panel2.Controls.Add(output);
             Controls.Add(split);
@@ -44,28 +63,36 @@ namespace QuickShot
             preview.MouseClick += SelectLine;
             actions.Controls.Add(language);
             run = Add("识别", delegate { if (cancel != null) cancel.Cancel(); else Start(); });
-            Add("复制选中", delegate { Copy(output.SelectedText); });
-            Add("复制全部", delegate { Copy(output.Text); });
+            var copy=Add("复制全部", delegate { Copy(output.SelectionLength>0 ? output.SelectedText : output.Text); });
+            ReaderStyle.Action(copy,true);
+            output.SelectionChanged+=delegate {
+                copy.Text=output.SelectionLength>0?"复制选中":"复制全部";
+                preview.Invalidate();
+            };
             Add("保存 TXT", Save);
-            Add("识别公式",delegate {
+            Add("公式",delegate {
                 if(cancel!=null) { status.Text="请等待识别完成或先停止当前任务。"; return; }
                 using(var dialog=new FormulaWindow(image,FormulaPin))dialog.ShowDialog(this);
             });
-            Add("翻译…",delegate {
+            Add("翻译",delegate {
                 using(var dialog=new TranslationWindow(output.SelectionLength>0?output.SelectedText:output.Text))
                     dialog.ShowDialog(this);
             });
-            Add("识别文档",delegate {
+            Add("文档",delegate {
                 if(cancel!=null) { status.Text="请等待识别完成。"; return; }
                 using(var editor=new DocumentWindow(image,DocumentMarkdown.Read(image,lines)))editor.ShowDialog(this);
             });
-            Add("识别表格",delegate {
+            Add("表格",delegate {
                 if(cancel!=null) { status.Text="请等待识别完成。"; return; }
                 using(var editor=new TableWindow(image,TableLayout.Read(image,lines)))editor.ShowDialog(this);
             });
             actions.Controls.Add(search);
             Add("查找", FindNext);
-            Add("返回", Close);
+            KeyPreview=true;
+            KeyDown+=delegate(object sender,KeyEventArgs e) {
+                if (e.KeyCode==Keys.Escape) { e.SuppressKeyPress=true; Close(); }
+                if (e.Control && e.KeyCode==Keys.F) { e.SuppressKeyPress=true; search.Focus(); search.SelectAll(); }
+            };
             Shown += delegate {
                 try
                 {
@@ -85,6 +112,7 @@ namespace QuickShot
         Button Add(string text, Action action)
         {
             var button = new Button { Text=text, AutoSize=true, Height=27, Width=64 };
+            ReaderStyle.Action(button,false);
             button.Click += delegate { try { action(); } catch (Exception ex) { status.Text=ex.Message; } };
             actions.Controls.Add(button);
             return button;
@@ -153,11 +181,16 @@ namespace QuickShot
 
         void Highlight(object sender, PaintEventArgs e)
         {
+            if (output.SelectionLength==0) return;
+            string text=output.Text;
+            int first=0,last=0;
+            for (int i=0;i<Math.Min(text.Length,output.SelectionStart+output.SelectionLength-1);i++)
+                if (text[i]=='\n') { last++; if (i<output.SelectionStart) first++; }
             using (var fill = new SolidBrush(Color.FromArgb(48,50,145,255)))
             using (var pen = new Pen(Color.DodgerBlue))
-                foreach (var line in lines)
+                for (int i=Math.Max(0,first); i<=last && i<lines.Count; i++)
                 {
-                    RectangleF box = Box(line.Bounds);
+                    RectangleF box = Box(lines[i].Bounds);
                     e.Graphics.FillRectangle(fill,box);
                     e.Graphics.DrawRectangle(pen,box.X,box.Y,box.Width,box.Height);
                 }
@@ -168,9 +201,11 @@ namespace QuickShot
             for (int i=0; i<lines.Count; i++)
             {
                 if (!Box(lines[i].Bounds).Contains(e.Location)) continue;
-                int start = output.GetFirstCharIndexFromLine(i);
-                if (start < 0 || i >= output.Lines.Length) return;
-                output.Select(start,output.Lines[i].Length);
+                var rows=output.Lines;
+                if (i>=rows.Length) return;
+                int start=0;
+                for (int j=0;j<i;j++) start+=rows[j].Length+1;
+                output.Select(start,rows[i].Length);
                 output.ScrollToCaret();
                 output.Focus();
                 return;
