@@ -5,6 +5,7 @@ namespace QuickShot
 {
     static class OcrTest
     {
+        [STAThread]
         static int Main()
         {
             Console.WriteLine(string.Join(",",LocalOcr.Languages()));
@@ -26,6 +27,20 @@ namespace QuickShot
                 if (!english.Exists(line => line.Text.Contains("2026"))) return 2;
                 try { LocalOcr.Read(image,"en-US",new CancellationToken(true)); return 3; }
                 catch (OperationCanceledException) { }
+                using (var view = new OcrWindow(image,false))
+                using (var timer = new System.Windows.Forms.Timer { Interval=100 })
+                {
+                    var split = (System.Windows.Forms.SplitContainer)view.Controls[0];
+                    var output = (System.Windows.Forms.RichTextBox)split.Panel2.Controls[0];
+                    int ticks = 0;
+                    timer.Tick += delegate {
+                        if (output.Text.Contains("文件保存") || ++ticks > 100) view.Close();
+                    };
+                    timer.Start();
+                    view.ShowDialog();
+                    if (!output.Text.Contains("截图测试") || output.ReadOnly) return 4;
+                    Console.WriteLine("OCR dialog and editable text ok");
+                }
             }
             return 0;
         }

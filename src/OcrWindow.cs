@@ -1,0 +1,184 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace QuickShot
+{
+    internal sealed class OcrWindow : Form
+    {
+        readonly Bitmap image;
+        readonly PictureBox preview = new PictureBox { Dock=DockStyle.Fill, SizeMode=PictureBoxSizeMode.Zoom, BackColor=Color.FromArgb(38,40,44) };
+        readonly ComboBox language = new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList, Width=118 };
+        readonly RichTextBox output = new RichTextBox { Dock=DockStyle.Fill, DetectUrls=false, HideSelection=false, WordWrap=false };
+        readonly TextBox search = new TextBox { Width=128 };
+        readonly Label status = new Label { Dock=DockStyle.Bottom, Height=26, TextAlign=ContentAlignment.MiddleLeft };
+        readonly FlowLayoutPanel actions = new FlowLayoutPanel { Dock=DockStyle.Top, AutoSize=true, Padding=new Padding(5) };
+        readonly Button run;
+        List<RecognizedLine> lines = new List<RecognizedLine>();
+        CancellationTokenSource cancel;
+        bool closing;
+        readonly bool quick;
+
+        internal OcrWindow(Bitmap source, bool quickCopy)
+        {
+            image = source;
+            quick = quickCopy;
+            Text = "QuickShot · 本地文字识别";
+            StartPosition = FormStartPosition.CenterParent;
+            Size = new Size(1000,620);
+            MinimumSize = new Size(590,360);
+            var split = new SplitContainer { Dock=DockStyle.Fill, Width=980, SplitterDistance=490 };
+            split.Panel1.Controls.Add(preview);
+            split.Panel2.Controls.Add(output);
+            Controls.Add(split);
+            Controls.Add(status);
+            Controls.Add(actions);
+            preview.Image = image;
+            preview.Paint += Highlight;
+            preview.MouseClick += SelectLine;
+            actions.Controls.Add(language);
+            run = Add("识别", delegate { if (cancel != null) cancel.Cancel(); else Start(); });
+            Add("复制选中", delegate { Copy(output.SelectedText); });
+            Add("复制全部", delegate { Copy(output.Text); });
+            Add("保存 TXT", Save);
+            actions.Controls.Add(search);
+            Add("查找", FindNext);
+            Add("返回", Close);
+            Shown += delegate {
+                try
+                {
+                    foreach (var tag in LocalOcr.Languages()) language.Items.Add(tag);
+                    if (language.Items.Count == 0) { status.Text="请在 Windows 语言设置中安装文字识别包。"; run.Enabled=false; return; }
+                    language.SelectedIndex=0;
+                    Start();
+                }
+                catch (Exception ex) { status.Text=ex.Message; }
+            };
+            FormClosing += delegate(object sender, FormClosingEventArgs e) {
+                if (cancel != null) { closing=true; e.Cancel=true; cancel.Cancel(); }
+            };
+        }
+
+        Button Add(string text, Action action)
+        {
+            var button = new Button { Text=text, AutoSize=true, Height=27, Width=64 };
+            button.Click += delegate { try { action(); } catch (Exception ex) { status.Text=ex.Message; } };
+            actions.Controls.Add(button);
+            return button;
+        }
+
+        internal static bool ShowResult(Form owner, Bitmap image, bool quick)
+        {
+            using (var window = new OcrWindow(image,quick))
+                return window.ShowDialog(owner) == DialogResult.OK;
+        }
+
+        async void Start()
+        {
+            if (cancel != null || language.SelectedIndex < 0) return;
+            string tag = language.Text;
+            cancel = new CancellationTokenSource();
+            var token = cancel.Token;
+            run.Text="取消";
+            language.Enabled=false;
+            output.ReadOnly=true;
+            status.Text="正在本地识别…";
+            bool copied=false;
+            // The worker owns its copy so GDI+ never paints and decodes the same bitmap concurrently.
+            try
+            {
+                using (var input = (Bitmap)image.Clone())
+                    lines = await Task.Run(delegate { return LocalOcr.Read(input,tag,token); });
+                token.ThrowIfCancellationRequested();
+                output.Lines = lines.ConvertAll(line => line.Text).ToArray();
+                preview.Invalidate();
+                status.Text = lines.Count == 0 ? "没有识别到文字，可更换语言后重试。" : lines.Count + " 行";
+                if (quick && lines.Count > 0) { Copy(output.Text); copied=true; }
+            }
+            catch (OperationCanceledException) { status.Text="已取消"; }
+            catch (Exception ex) { status.Text="识别失败：" + ex.Message; }
+            finally
+            {
+                cancel.Dispose();
+                cancel=null;
+                language.Enabled=true;
+                output.ReadOnly=false;
+                run.Text="重新识别";
+            }
+            if (copied) DialogResult=DialogResult.OK;
+            if (closing || copied) Close();
+        }
+
+        RectangleF Box(Rectangle bounds)
+        {
+            float scale = Math.Min((float)preview.ClientSize.Width/image.Width,(float)preview.ClientSize.Height/image.Height);
+            return new RectangleF((preview.Width-image.Width*scale)/2 + bounds.X*scale,
+                (preview.Height-image.Height*scale)/2 + bounds.Y*scale, bounds.Width*scale, bounds.Height*scale);
+        }
+
+        void Highlight(object sender, PaintEventArgs e)
+        {
+            using (var fill = new SolidBrush(Color.FromArgb(48,50,145,255)))
+            using (var pen = new Pen(Color.DodgerBlue))
+                foreach (var line in lines)
+                {
+                    RectangleF box = Box(line.Bounds);
+                    e.Graphics.FillRectangle(fill,box);
+                    e.Graphics.DrawRectangle(pen,box.X,box.Y,box.Width,box.Height);
+                }
+        }
+
+        void SelectLine(object sender, MouseEventArgs e)
+        {
+            for (int i=0; i<lines.Count; i++)
+            {
+                if (!Box(lines[i].Bounds).Contains(e.Location)) continue;
+                int start = output.GetFirstCharIndexFromLine(i);
+                if (start < 0 || i >= output.Lines.Length) return;
+                output.Select(start,output.Lines[i].Length);
+                output.ScrollToCaret();
+                output.Focus();
+                return;
+            }
+        }
+
+        void Copy(string text)
+        {
+            if (string.IsNullOrEmpty(text)) { status.Text="没有可复制的文字"; return; }
+            Clipboard.SetText(text.Replace("\r\n","\n").Replace("\n","\r\n"));
+            status.Text="已复制";
+        }
+
+        void FindNext()
+        {
+            if (search.Text.Length == 0) return;
+            int start = output.SelectionStart + output.SelectionLength;
+            if (output.Find(search.Text,start,RichTextBoxFinds.None) < 0 &&
+                output.Find(search.Text,0,RichTextBoxFinds.None) < 0) status.Text="未找到";
+            else output.ScrollToCaret();
+        }
+
+        void Save()
+        {
+            if (output.TextLength == 0) return;
+            using (var dialog = new SaveFileDialog { Filter="文本文件|*.txt", RestoreDirectory=true, FileName="QuickShot.txt" })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                string temp=dialog.FileName+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try
+                {
+                    File.WriteAllLines(temp,output.Lines,new UTF8Encoding(true));
+                    if (File.Exists(dialog.FileName)) File.Replace(temp,dialog.FileName,null);
+                    else File.Move(temp,dialog.FileName);
+                    status.Text=dialog.FileName;
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
+            }
+        }
+    }
+}

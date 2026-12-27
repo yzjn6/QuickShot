@@ -1025,6 +1025,8 @@ namespace QuickShot
             }
             if (_selected && _textBox == null && !GestureBusy)
             {
+                if (keyData == (Keys.Shift | Keys.C)) { Recognize(false); return true; }
+                if (keyData == (Keys.Control | Keys.Shift | Keys.C)) { Recognize(true); return true; }
                 if (applyEdit != null && keyData == Keys.Space) { PinSelection(); return true; }
                 if (Pin != null && keyData == (Keys.Control | Keys.T)) { PinSelection(); return true; }
                 if (keyData == (Keys.Control | Keys.C)) { CopyAndQuit(true); return true; }
@@ -1366,6 +1368,7 @@ namespace QuickShot
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
+            bar.Controls.Add(MakeActionButton(Symbol.Ocr, "文字识别 (Shift+C)\n识别并复制退出 (Ctrl+Shift+C)", delegate { Recognize(false); }));
             if (Pin != null) bar.Controls.Add(MakeActionButton(Symbol.Pin, "贴图 (Ctrl+T)", delegate { PinSelection(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Save, "保存为… (Ctrl+S)\n快速保存 (Ctrl+Shift+S)", delegate { SaveToFile(); }));
             if (_returnPng)
@@ -1686,6 +1689,12 @@ namespace QuickShot
                 g.ResetTransform();
             }
             return bmp;
+        }
+
+        void Recognize(bool quick)
+        {
+            using (var image = RenderResult())
+                if (OcrWindow.ShowResult(this, image, quick) && quick) Quit();
         }
 
         internal HistoryStore History;

@@ -135,6 +135,7 @@ namespace QuickShot
             top.CheckedChanged += delegate { TopMost = top.Checked; };
 
 
+            menu.Items.Add("文字识别", null, delegate { OcrWindow.ShowResult(this, Document.Image, false); });
             menu.Items.Add("编辑标注 (Space)", null, delegate { Edit(); });
             menu.Items.Add("复制原尺寸图片", null, delegate {
                 if (!ClipboardImage.Set(Document.Image, Handle)) MessageBox.Show("剪贴板暂时不可用");
