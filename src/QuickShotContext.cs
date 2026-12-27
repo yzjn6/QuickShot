@@ -83,7 +83,7 @@ namespace QuickShot
             saveMenu.DropDownItems.Add("截图自动保存…",null,delegate { archive.Settings(); });
             AttachActions(folder);
             AttachRegions();
-            RecordingDraft.Attach(menu,folder,delegate { return active==null || !active.Recording; });
+            RecordingDraft.Attach(menu,folder,delegate { return active==null || !active.Recording; },history);
             menu.Items.Add("历史记录", null, delegate {
                 if (historyWindow == null || historyWindow.IsDisposed) historyWindow = new HistoryWindow(history, pins, Recapture);
                 historyWindow.Show();

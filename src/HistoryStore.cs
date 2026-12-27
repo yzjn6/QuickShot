@@ -71,11 +71,22 @@ namespace QuickShot
         [DataMember] internal Guid ParentId, RootId;
         [DataMember] internal int Revision;
         internal string SearchText;
+        internal bool IsRecording { get { return (Action??"").StartsWith("录屏 · ",StringComparison.Ordinal); } }
+        internal string Kind
+        {
+            get
+            {
+                if (IsRecording) return "录屏";
+                if ((Action??"").StartsWith("长图 · ",StringComparison.Ordinal)) return "长图";
+                if ((Action??"").EndsWith("贴图",StringComparison.Ordinal)) return "贴图";
+                return "截图";
+            }
+        }
         internal Guid Family { get { return RootId==Guid.Empty ? Id : RootId; } }
         internal int Number { get { return Math.Max(1,Revision); } }
         internal string VersionLabel { get { return "第 "+Number+" 版 · "+Id.ToString("N").Substring(0,8); } }
         internal string Label { get { return Created.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") + "   " +
-            Width + " × " + Height + "   " + Action + (Editable ? " · 可编辑" : " · 平面图"); } }
+            (IsRecording ? Action : Width + " × " + Height + "   " + Action + (Editable ? " · 可编辑" : " · 平面图")); } }
     }
 
     internal sealed class HistoryStore

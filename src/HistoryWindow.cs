@@ -10,6 +10,7 @@ namespace QuickShot
     {
         readonly HistoryStore store;
         readonly PinWorkspace pins;
+        readonly ComboBox kind=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,Width=88,AccessibleName="历史类型" };
         readonly TextBox search = new TextBox { Width = 170 };
         readonly PreviewList list = new PreviewList { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true,
             HideSelection = false, MultiSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable };
@@ -39,12 +40,35 @@ namespace QuickShot
             list.Scrolled = LoadPreviews;
             bar.Controls.Add(new Label { Text="搜索", AutoSize=true, Margin=new Padding(4,8,0,0) });
             bar.Controls.Add(search);
+            kind.Items.AddRange(new object[]{"全部","截图","贴图","长图","录屏"});
+            kind.SelectedIndex=0;
+            kind.SelectedIndexChanged+=delegate { Filter(); };
+            bar.Controls.Add(kind);
             search.TextChanged += delegate { Filter(); };
             ButtonFor("复制", delegate(HistoryEntry item) {
+                if (item.IsRecording)
+                {
+                    if (!File.Exists(item.ExportPath)) throw new IOException("录屏文件已被移动或删除。");
+                    Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { item.ExportPath });
+                    return;
+                }
                 using (var doc = store.Load(item.Id))
                     if (!ClipboardImage.Set(doc.Image, Handle)) throw new IOException("剪贴板暂时不可用。");
             });
             ButtonFor("保存为…", delegate(HistoryEntry item) {
+                if (item.IsRecording)
+                {
+                    if (!File.Exists(item.ExportPath)) throw new IOException("录屏文件已被移动或删除。");
+                    string ext=Path.GetExtension(item.ExportPath);
+                    using (var picker=new SaveFileDialog { FileName=Path.GetFileName(item.ExportPath),Filter="录屏文件|*"+ext,RestoreDirectory=true })
+                        if (picker.ShowDialog(this)==DialogResult.OK)
+                        {
+                            if (!string.Equals(Path.GetExtension(picker.FileName),ext,StringComparison.OrdinalIgnoreCase))
+                                throw new IOException("请选择相同格式 "+ext);
+                            File.Copy(item.ExportPath,picker.FileName,true);
+                        }
+                    return;
+                }
                 using (var doc = store.Load(item.Id))
                 using (var dialog = new SaveFileDialog { Filter="PNG 图片|*.png", FileName="QuickShot_" + item.Created.ToLocalTime().ToString("yyyyMMdd_HHmmss"), RestoreDirectory=true })
                     if (dialog.ShowDialog(this) == DialogResult.OK)
@@ -124,6 +148,12 @@ namespace QuickShot
 
         void Edit(HistoryEntry item)
         {
+            if (item.IsRecording)
+            {
+                if (!File.Exists(item.ExportPath)) throw new IOException("录屏文件已被移动或删除。");
+                System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + item.ExportPath.Replace("\"","") + "\"");
+                return;
+            }
             using (var doc = store.Load(item.Id))
             using (var editor = CaptureForm.EditDocument(doc, Screen.FromControl(this).Bounds, pins.Add, null))
             {
@@ -137,6 +167,7 @@ namespace QuickShot
         void SelectParent(HistoryEntry item)
         {
             if (item.ParentId==Guid.Empty) throw new InvalidOperationException("这是原始版本。");
+            kind.SelectedIndex=0;
             search.Clear();
             foreach (ListViewItem row in list.Items)
             {
@@ -166,6 +197,7 @@ namespace QuickShot
                 if (items == null) return;
                 foreach (var item in items)
                 {
+                    if (kind.SelectedIndex>0 && item.Kind!=kind.Text) continue;
                     string name = string.IsNullOrEmpty(item.ExportPath) ? "" : Path.GetFileName(item.ExportPath);
                     if ((item.Label + " " + name + " " + item.Tags + " " + item.VersionLabel + " " + item.Family.ToString("N") + " " + (store.Sensitive ? "" : item.SearchText)).IndexOf(search.Text.Trim(), StringComparison.OrdinalIgnoreCase) < 0) continue;
                     list.Items.Add(new ListViewItem(new[] { "", item.Label, item.VersionLabel, item.Tags, name }) { Tag=item });

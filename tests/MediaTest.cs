@@ -12,6 +12,7 @@ namespace QuickShot
             using (var window=new RecordingPreview(tool,list,2,folder))
             using (var timer=new System.Windows.Forms.Timer { Interval=150 })
             {
+                var history=window.History=new HistoryStore(folder);
                 var view=(System.Windows.Forms.PictureBox)window.Controls[0];
                 var timeline=(System.Windows.Forms.TrackBar)window.Controls[1];
                 var actions=window.Controls[3];
@@ -41,11 +42,16 @@ namespace QuickShot
                         click("快速保存");
                         step++;
                     }
-                    else if (step==2 && window.Saved) { timer.Stop(); window.Close(); }
+                    else if (step==2 && window.Saved && history.Entries().Count==1) { timer.Stop(); window.Close(); }
                 };
                 timer.Start();
                 window.ShowDialog();
                 if (!window.Saved || Directory.GetFiles(folder,"QuickShot_*.mp4").Length!=1) throw new Exception("preview");
+                var entry=history.Entries()[0];
+                if (!entry.IsRecording || !File.Exists(entry.ExportPath) || entry.Width>640 || entry.Height>360) throw new Exception("history");
+                history.Delete(new[]{entry.Id});
+                if (!File.Exists(entry.ExportPath)) throw new Exception("deleted video");
+                Console.WriteLine("recording history cover and independent deletion ok");
                 Console.WriteLine("live preview, play, pause, trim, quick export ok");
             }
         }

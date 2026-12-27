@@ -28,6 +28,7 @@ namespace QuickShot
         CancellationTokenSource playback, export;
         double from,to;
         bool closing;
+        internal HistoryStore History;
         internal bool Saved { get; private set; }
         internal bool Discarded { get; private set; }
 
@@ -182,6 +183,25 @@ namespace QuickShot
             }
         }
 
+        Bitmap Cover(string path)
+        {
+            // Decode from the trimmed export. The preview cursor can be outside the selected range.
+            using (var timeout=new CancellationTokenSource(8000))
+            using (var process=tool.Start("-nostdin -protocol_whitelist file,pipe -i "+MediaTool.Quote(path)+
+                " -an -frames:v 1 -vf scale=640:360:force_original_aspect_ratio=decrease -f image2pipe -c:v png pipe:1",true))
+            using (timeout.Token.Register(delegate { MediaTool.Kill(process); }))
+            using (var buffer=new MemoryStream())
+            {
+                var errors=process.StandardError.ReadToEndAsync();
+                process.StandardOutput.BaseStream.CopyTo(buffer);
+                process.WaitForExit();
+                errors.GetAwaiter().GetResult();
+                if (process.ExitCode!=0 || buffer.Length==0) throw new IOException("无法生成封面");
+                buffer.Position=0;
+                using (var frame=new Bitmap(buffer)) return new Bitmap(frame);
+            }
+        }
+
         async void Save(bool quick)
         {
             if (export!=null) return;
@@ -218,6 +238,17 @@ namespace QuickShot
                 await Task.Run(delegate { tool.Export(playlist,path,from,to,fps,palette,q,hasAudio,replace,export.Token); });
                 Saved=true;
                 status.Text="已保存到 "+path;
+                if (History!=null && History.CanRecord)
+                {
+                    cancel.Visible=false;
+                    try
+                    {
+                        using (var cover=await Task.Run(delegate { return Cover(path); }))
+                        using (var doc=new PinDocument(cover,new Rectangle(Point.Empty,cover.Size),null,null))
+                            History.Record(doc,"录屏 · "+format.Text+" · "+(to-from).ToString("0.0")+" 秒",path);
+                    }
+                    catch (Exception) { status.Text="文件已保存，未能写入历史记录  "+path; }
+                }
             }
             catch (OperationCanceledException) { status.Text="已取消导出，录制仍可用"; }
             catch (Exception ex) { status.Text=ex.Message; }

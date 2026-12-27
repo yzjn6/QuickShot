@@ -29,7 +29,7 @@ namespace QuickShot
             {
                 var tool=MediaTool.Choose(this,_folder);
                 if (tool==null) return;
-                recorder=new RecordingControl(tool,_sel,_folder);
+                recorder=new RecordingControl(tool,_sel,_folder) { History=History!=null && History.CanRecord ? History : null };
                 recorder.FormClosed+=delegate {
                     bool recorded=recorder.Recorded;
                     recorder=null;
@@ -51,6 +51,7 @@ namespace QuickShot
 
     internal sealed class RecordingControl : Form
     {
+        internal HistoryStore History;
         readonly Rectangle area;
         readonly string folder;
         readonly MediaTool tool;
@@ -209,6 +210,7 @@ namespace QuickShot
                     Hide();
                     using (var preview=new RecordingPreview(tool,session.Playlist,session.Duration,folder,session.HasAudio))
                     {
+                        preview.History=History;
                         preview.ShowDialog();
                         if (preview.Saved || preview.Discarded) session.Discard();
                     }

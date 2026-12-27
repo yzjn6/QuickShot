@@ -67,7 +67,7 @@ namespace QuickShot
             if (Directory.GetFileSystemEntries(DirectoryName).Length==0) Directory.Delete(DirectoryName);
         }
 
-        internal static void Attach(ContextMenuStrip menu,string folder,Func<bool> available)
+        internal static void Attach(ContextMenuStrip menu,string folder,Func<bool> available,HistoryStore history=null)
         {
             var drafts=new ToolStripMenuItem("恢复录制");
             drafts.DropDownOpening+=delegate {
@@ -89,6 +89,7 @@ namespace QuickShot
                             if (tool==null) return;
                             using (var preview=new RecordingPreview(tool,item.Playlist(),item.Seconds,folder,item.Audio))
                             {
+                                preview.History=history;
                                 preview.ShowDialog();
                                 if (preview.Discarded || preview.Saved) item.Remove();
                             }
