@@ -45,7 +45,7 @@ if(!(Test-Path -LiteralPath $exe)){
 }
 $extra=@()
 if($OfflineFolder){$extra=@('--no-index','--find-links',(Join-Path $OfflineFolder 'wheels'))}
-& $exe -I -m pip install --disable-pip-version-check --only-binary=:all: --timeout 180 @extra -r $requirements
+& $exe -I -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: --timeout 180 @extra -r $requirements
 if($LASTEXITCODE){throw 'Formula dependency installation failed'}
 & $exe -I -c "import matplotlib.mathtext,rapid_latex_ocr,onnxruntime"
 if($LASTEXITCODE){throw 'Formula runtime verification failed'}

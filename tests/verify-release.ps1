@@ -23,7 +23,7 @@ if($installed.Count -ne 1){throw 'Unexpected installer layout'}
 $directory=$installed[0].DirectoryName
 if(Test-Path -LiteralPath "$directory/QuickShot.portable"){throw 'Installer includes portable marker'}
 if(!(Test-Path -LiteralPath "$stage/portable/QuickShot.portable")){throw 'Missing portable marker'}
-foreach($file in 'QuickShot.exe','QuickShot.exe.config','README.md','LICENSE','COPYING','CHANGELOG.md','TEST-REPORT.md','DEPENDENCIES.md','KNOWN-LIMITATIONS.md','install-recording.ps1','third-party/Apache-2.0.txt','third-party/NAudio-MIT.txt'){
+foreach($file in 'QuickShot.exe','QuickShot.exe.config','README.md','LICENSE','COPYING','CHANGELOG.md','TEST-REPORT.md','DEPENDENCIES.md','KNOWN-LIMITATIONS.md','install-recording.ps1','install-formula.ps1','tools/formula.py','tools/formula-requirements.txt','third-party/Apache-2.0.txt','third-party/NAudio-MIT.txt'){
     if((Get-FileHash -LiteralPath "$directory/$file").Hash -ne (Get-FileHash -LiteralPath "$stage/portable/$file").Hash){
         throw "Package file mismatch $file"
     }
@@ -35,7 +35,7 @@ foreach($base in $directory,"$stage/portable"){
     if([BitConverter]::ToUInt16($bytes,$pe+4) -ne 0x8664){throw 'Not AMD64'}
     if([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne "$Version.0"){throw 'Incorrect application version'}
     if(!( [Text.Encoding]::UTF8.GetString($bytes).Contains('PerMonitorV2') )){throw 'Missing DPI manifest'}
-    if((Test-Path -LiteralPath "$base/Data") -or (Test-Path -LiteralPath "$base/tools/ffmpeg.exe")){throw 'Unexpected runtime files'}
+    if((Test-Path -LiteralPath "$base/tools/formula") -or (Test-Path -LiteralPath "$base/Data") -or (Test-Path -LiteralPath "$base/tools/ffmpeg.exe")){throw 'Unexpected runtime files'}
     & $exe --selftest | Out-Host
     if($LASTEXITCODE){throw "Self-test failed $exe"}
 }

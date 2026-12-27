@@ -16,6 +16,7 @@
             <File Source="$(var.Stage)\LICENSE" />
             <File Source="$(var.Stage)\COPYING" />
             <File Source="$(var.Stage)\install-recording.ps1" />
+            <File Source="$(var.Stage)\install-formula.ps1" />
             <File Source="$(var.Stage)\CHANGELOG.md" />
             <File Source="$(var.Stage)\TEST-REPORT.md" />
             <File Source="$(var.Stage)\DEPENDENCIES.md" />
@@ -23,6 +24,14 @@
             <RemoveFolder Id="RemoveApp" On="uninstall" />
             <RemoveFolder Id="RemovePrograms" Directory="Programs" On="uninstall" />
           </Component>
+          <Directory Id="ToolsFolder" Name="tools">
+            <Component Id="FormulaWorker" Guid="FB7C1604-B00C-4272-849D-D99D79277361" Bitness="always64">
+              <RegistryValue Root="HKCU" Key="Software\QuickShot" Name="FormulaWorker" Value="1" Type="integer" KeyPath="yes" />
+              <File Source="$(var.Stage)\tools\formula.py" />
+              <File Source="$(var.Stage)\tools\formula-requirements.txt" />
+              <RemoveFolder Id="RemoveTools" On="uninstall" />
+            </Component>
+          </Directory>
           <Directory Id="ThirdParty" Name="third-party">
             <Component Id="Notices" Guid="F3B3AE4B-CBB1-4D18-A59B-CC4ACCB0632F" Bitness="always64">
               <RegistryValue Root="HKCU" Key="Software\QuickShot" Name="Notices" Value="1" Type="integer" KeyPath="yes" />
@@ -43,6 +52,7 @@
     <Feature Id="Main">
       <ComponentRef Id="Application" />
       <ComponentRef Id="Notices" />
+      <ComponentRef Id="FormulaWorker" />
       <ComponentRef Id="StartMenu" />
     </Feature>
   </Package>

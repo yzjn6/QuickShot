@@ -24,3 +24,9 @@ Windows x64，.NET Framework 4.8，WinForms、GDI+、UI Automation、Windows.Med
 ## 构建和测试
 
 .NET SDK 8.0.418 同补丁带、WiX Toolset 4.0.6、PowerShell、Python 3 和 Pillow 用于构建或测试。openpyxl 用于额外校验 XLSX。这些工具不随应用包分发。使用者需自行确保其开发环境满足各工具许可。
+
+## 可选本地公式组件
+
+0.1.1 起安装包和便携包提供安装脚本及本地工作程序，不携带 Python 运行时、轮子或模型。使用 Windows x64 Python 3.11 及单独的虚拟环境。公式引擎为 Rapid-LaTeX-OCR 0.0.9（上游包标注 Apache-2.0），使用 ONNX Runtime 1.28.0 CPU 推理。预览使用 Matplotlib 3.11.1 MathText，禁用外部 TeX。所有 Python 轮子版本和 SHA-256 见 tools/formula-requirements.txt，四个模型文件来自 RapidAI/RapidLaTeXOCR 发布 v0.0.0，具体名称和 SHA-256 见 install-formula.ps1。代码许可不代表模型权重的再分发授权，另行分发前应逐项核实对应模型和依赖的许可与声明。
+
+本机测试中四个模型文件共 178952787 字节，36 个 Python 轮子共 99324938 字节，安装后 tools/formula 目录约 520 MiB，不含基础 Python。仅用户主动安装时需要下载，运行时通过匿名管道传入图片或文本，工作程序使用本地模型路径。关闭或取消时终止工作进程。应用卸载不删除用户自行安装的虚拟环境和模型。
