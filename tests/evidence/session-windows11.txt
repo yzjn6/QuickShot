@@ -1,0 +1,23 @@
+startup privateKiB=26552 GDI=49 USER=20 handles=394 cpuMs=141
+capture 10 privateKiB=29192 GDI=64 USER=33 handles=421 cpuMs=891
+capture 20 privateKiB=29932 GDI=64 USER=33 handles=421 cpuMs=1516
+capture 30 privateKiB=30720 GDI=64 USER=33 handles=421 cpuMs=2156
+capture 40 privateKiB=30980 GDI=64 USER=33 handles=421 cpuMs=2922
+capture 50 privateKiB=30676 GDI=64 USER=33 handles=421 cpuMs=3578
+capture 60 privateKiB=31332 GDI=64 USER=33 handles=421 cpuMs=4141
+capture 70 privateKiB=32508 GDI=64 USER=33 handles=421 cpuMs=4750
+capture 80 privateKiB=32300 GDI=64 USER=33 handles=421 cpuMs=5453
+capture 90 privateKiB=32784 GDI=64 USER=33 handles=421 cpuMs=6094
+capture 100 privateKiB=33424 GDI=64 USER=33 handles=421 cpuMs=6656
+synthetic 1080p activation through Shown + Update: p50=39.5 p95=55.0 max=74.5 ms
+pin 10 privateKiB=34588 GDI=70 USER=37 handles=434 cpuMs=6781
+pin 20 privateKiB=34788 GDI=70 USER=37 handles=434 cpuMs=6922
+pin 30 privateKiB=35960 GDI=70 USER=37 handles=434 cpuMs=7031
+pin 40 privateKiB=37012 GDI=70 USER=37 handles=434 cpuMs=7156
+pin 50 privateKiB=37992 GDI=70 USER=37 handles=434 cpuMs=7297
+idle 5s privateKiB=37484 GDI=64 USER=32 handles=432 cpuMs=7313
+idle 10s privateKiB=37484 GDI=64 USER=32 handles=432 cpuMs=7313
+idle 15s privateKiB=37484 GDI=64 USER=32 handles=432 cpuMs=7313
+idle 20s privateKiB=37484 GDI=64 USER=32 handles=434 cpuMs=7328
+idle 25s privateKiB=37484 GDI=64 USER=32 handles=434 cpuMs=7328
+idle 30s privateKiB=37484 GDI=64 USER=32 handles=434 cpuMs=7344

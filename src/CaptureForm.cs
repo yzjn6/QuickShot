@@ -1845,6 +1845,7 @@ namespace QuickShot
             _textFont = null;
             if (disposing)
             {
+                if (_tip != null) { _tip.Dispose(); _tip = null; }
                 if (recorder != null) recorder.Dispose();
                 if (scroll != null) scroll.Close();
                 ShapeBase lastDrawing = _drawing;
