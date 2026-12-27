@@ -12,6 +12,11 @@ namespace QuickShot
         [STAThread]
         static int Main()
         {
+            var failure = new IOException("private-ocr-result", new Exception("private-file-name"));
+            failure.Data["source"] = "private-content";
+            string summary = Program.ErrorSummary(failure);
+            if (summary.Contains("private") || !summary.Contains("IOException") ||
+                !summary.Contains(failure.HResult.ToString("X8"))) return 21;
             string name = "QuickShot.Test." + Guid.NewGuid().ToString("N");
             string folder = Path.Combine(Path.GetTempPath(), name);
             Keys combo = Keys.Control | Keys.Shift | Keys.Alt | Keys.F9;

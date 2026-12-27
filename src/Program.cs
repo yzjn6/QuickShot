@@ -8,6 +8,15 @@ namespace QuickShot
 {
     internal static class Program
     {
+        // Messages, stack traces and exception data can contain recognized text or paths.
+        internal static string ErrorSummary(Exception error)
+        {
+            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "QuickShot {0}  {1:u}\r\n{2}  0x{3:X8}",
+                typeof(Program).Assembly.GetName().Version, DateTime.UtcNow,
+                error.GetType().Name, error.HResult);
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -44,11 +53,13 @@ namespace QuickShot
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs ex)
             {
-                string detail = ex.Exception.ToString();
+                string detail = ErrorSummary(ex.Exception);
                 try
                 {
-                    System.IO.File.WriteAllText(
-                        System.IO.Path.Combine(System.IO.Path.GetTempPath(), "quickshot-crash.log"), detail);
+                    string folder = System.IO.Path.Combine(Environment.GetFolderPath(
+                        Environment.SpecialFolder.LocalApplicationData), "QuickShot", "Logs");
+                    System.IO.Directory.CreateDirectory(folder);
+                    System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "last-error.log"), detail);
                 }
                 catch { }
                 MessageBox.Show(detail, "QuickShot 异常", MessageBoxButtons.OK, MessageBoxIcon.Error);
