@@ -4,6 +4,10 @@ import subprocess, sys, tempfile
 tool, test = sys.argv[1:]
 with tempfile.TemporaryDirectory(prefix="QuickShot_") as root:
     subprocess.run([test, tool, root],check=True,timeout=60)
+    with subprocess.Popen([tool,"-v","error","-i",str(Path(root)/"1080.mp4"),"-vf","scale=64:36","-f","rawvideo","-pix_fmt","rgb24","-"],stdout=subprocess.PIPE) as proc:
+        frames=len(proc.stdout.read()) // (64*36*3)
+        assert proc.wait()==0 and 36<=frames<=95,frames
+        print("1080 recording decoded frames", frames)
     for fmt in ["gif","webp"]:
         with Image.open(Path(root)/("裁剪."+fmt)) as im:
             assert im.size == (640,360) and im.n_frames == 18, (fmt,im.size,im.n_frames)
