@@ -21,6 +21,7 @@ namespace QuickShot
         sealed class Placement
         {
             [DataMember] internal Guid Id, Source;
+            [DataMember] internal bool Animated;
             [DataMember] internal int X, Y;
             [DataMember] internal double Zoom, Opacity;
             [DataMember] internal bool Top, Locked, Visible, Transparent;
@@ -50,6 +51,16 @@ namespace QuickShot
                         !(item.Zoom >= 0.05 && item.Zoom <= 8 && item.Opacity >= 0.1 && item.Opacity <= 1))
                         throw new InvalidDataException();
                     var doc = ProjectFile.Read(SourceFile(item.Source));
+                    if(item.Animated)
+                    {
+                        try
+                        {
+                            var clip=PinAnimation.Load(SourceFile(item.Source)+".frames",doc.Image.Size);
+                            doc.Image.Dispose();
+                            doc.Animation=clip;
+                        }
+                        catch { failed++; }
+                    }
                     doc.Id = item.Id;
                     if (!string.IsNullOrWhiteSpace(item.Group)) doc.Group=item.Group;
                     Open(doc, null, item);
@@ -78,6 +89,11 @@ namespace QuickShot
                             Visible=window.Visible, Transparent=window.PassThrough, Monitor=Screen.FromRectangle(window.Bounds).DeviceName };
                         ProjectFile.Write(SourceFile(item.Source), window.Document, true);
                         created.Add(item.Source);
+                        if(window.Document.Animation!=null)
+                        {
+                            window.Document.Animation.Save(SourceFile(item.Source)+".frames");
+                            item.Animated=true;
+                        }
                         session.Active.Add(item);
                     }
                 }
@@ -85,12 +101,18 @@ namespace QuickShot
             }
             catch
             {
-                foreach (var id in created) File.Delete(SourceFile(id));
+                foreach (var id in created) DeleteSource(id);
                 throw;
             }
             RestoreEnabled = enabled;
             foreach (var item in previous.Active)
-                if (item != null && !created.Contains(item.Source)) File.Delete(SourceFile(item.Source));
+                if (item != null && !created.Contains(item.Source)) DeleteSource(item.Source);
+        }
+
+        void DeleteSource(Guid id)
+        {
+            File.Delete(SourceFile(id)+".frames");
+            File.Delete(SourceFile(id));
         }
 
         static void Position(PinWindow window, Placement item)
@@ -112,7 +134,7 @@ namespace QuickShot
             try
             {
                 int failed = LoadSession(folder);
-                if (failed > 0) tray.ShowBalloonTip(3000, "贴图恢复", failed + " 张贴图无法读取。", ToolTipIcon.Warning);
+                if (failed > 0) tray.ShowBalloonTip(3000, "贴图恢复", failed + " 项贴图或动画数据无法读取，已尽量恢复静态画面。", ToolTipIcon.Warning);
             }
             catch { tray.ShowBalloonTip(3000, "贴图恢复", "无法读取上次的贴图列表。", ToolTipIcon.Warning); }
             var toggle = new ToolStripMenuItem("启动恢复未关闭贴图") { Checked=RestoreEnabled };

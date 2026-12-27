@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace QuickShot
 {
-    internal sealed class PinAnimation : IDisposable
+    internal sealed partial class PinAnimation : IDisposable
     {
         readonly List<Bitmap> frames=new List<Bitmap>();
         readonly List<int> delays=new List<int>();

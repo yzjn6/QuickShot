@@ -36,6 +36,30 @@ namespace QuickShot
                 menu[1].PerformClick();
                 if(!clip.Paused || clip.Delay!=120)throw new Exception("previous");
                 menu[2].PerformClick();
+                string folder=Path.Combine(Path.GetTempPath(),"QuickShotAnimation-"+Guid.NewGuid().ToString("N"));
+                workspace.LoadSession(folder);
+                workspace.SetRestore(true);
+                using(var second=new PinWorkspace())
+                {
+                    if(second.LoadSession(folder)!=0)throw new Exception("session read");
+                    var restored=((PinWindow)Application.OpenForms[1]).Document.Animation;
+                    if(restored==null || !restored.Paused || restored.Delay!=240 || restored.Current.GetPixel(3,3).B<240)
+                        throw new Exception("animation session");
+                    restored.Step(1);
+                    if(restored.Delay!=120 || restored.Current.GetPixel(3,3).R<240)throw new Exception("frame bytes");
+                }
+                var directory=Path.Combine(folder,"pins");
+                var frames=Directory.GetFiles(directory,"*.frames")[0];
+                File.WriteAllBytes(frames,new byte[0]);
+                using(var fallback=new PinWorkspace())
+                {
+                    if(fallback.LoadSession(folder)!=1 || fallback.Count!=1)throw new Exception("static fallback");
+                }
+                workspace.SetRestore(false);
+                if(File.Exists(frames))throw new Exception("stale animation");
+                File.Delete(Path.Combine(directory,"session.json"));
+                Directory.Delete(directory);
+                Directory.Delete(folder);
                 pin.Close();
                 workspace.Restore();
                 pin=(PinWindow)Application.OpenForms[0];
