@@ -36,6 +36,26 @@ namespace QuickShot
                 if(table.Span(1,0).Width!=2 || table.Span(2,2).Height!=2)return 2;
                 Console.WriteLine(string.Join("|",table.Values[0,0],table.Values[1,0],table.Values[1,1],table.Values[1,2]));
                 if(table.Values[1,0]!="1123" || table.Values[1,1]!="4567" || table.Values[1,2]!="8901")return 3;
+                using(var editor=new TableWindow(image,table))
+                using(var stream=new System.IO.MemoryStream())
+                {
+                    editor.Show();
+                    editor.Refresh();
+                    if(!editor.Grid[1,0].ReadOnly || !editor.Grid[2,2].ReadOnly)return 5;
+                    editor.Grid.CurrentCell=editor.Grid[0,0];
+                    editor.Unmerge();
+                    if(editor.Grid[1,0].ReadOnly)return 6;
+                    editor.Grid[1,0].Value="金额";
+                    editor.Grid[1,0].Selected=true;
+                    editor.Merge();
+                    if(!editor.Grid[1,0].ReadOnly || !editor.Grid[0,0].Value.ToString().Contains("金额"))return 7;
+                    editor.Grid[0,2].Value="=1+1";
+                    editor.Grid[1,2].Value="含逗号,和\"引号\"";
+                    editor.Csv(stream);
+                    string csv=System.Text.Encoding.UTF8.GetString(stream.ToArray());
+                    if(!csv.Contains("\"'=1+1\"") || !csv.Contains("含逗号,和\"\"引号\"\""))return 8;
+                    Console.WriteLine("table editor, merge corrections, CSV quoting and formula safety ok");
+                }
                 using(var g=Graphics.FromImage(image))g.Clear(Color.White);
                 var plain=TableLayout.Read(image,new List<RecognizedLine> {
                     Word("金额",420,45),Word("项目",40,42),Word("007",420,155),Word("测试",40,155) });

@@ -46,6 +46,10 @@ namespace QuickShot
             Add("复制选中", delegate { Copy(output.SelectedText); });
             Add("复制全部", delegate { Copy(output.Text); });
             Add("保存 TXT", Save);
+            Add("识别表格",delegate {
+                if(cancel!=null) { status.Text="请等待识别完成。"; return; }
+                using(var editor=new TableWindow(image,TableLayout.Read(image,lines)))editor.ShowDialog(this);
+            });
             actions.Controls.Add(search);
             Add("查找", FindNext);
             Add("返回", Close);
