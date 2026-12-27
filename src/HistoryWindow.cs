@@ -55,7 +55,9 @@ namespace QuickShot
                 using (var doc = store.Load(item.Id)) BarcodeWindow.Show(this, doc.Image);
             });
             ButtonFor("文字识别", delegate(HistoryEntry item) {
-                using (var doc = store.Load(item.Id)) OcrWindow.ShowResult(this, doc.Image, false);
+                bool recognized;
+                using (var doc = store.Load(item.Id))
+                    OcrWindow.ShowResult(this,doc.Image,false,out recognized,text=>store.IndexRecognized(item.Id,text));
             });
             ButtonFor("编辑", Edit);
             ButtonFor("上一版", SelectParent);
@@ -165,7 +167,7 @@ namespace QuickShot
                 foreach (var item in items)
                 {
                     string name = string.IsNullOrEmpty(item.ExportPath) ? "" : Path.GetFileName(item.ExportPath);
-                    if ((item.Label + " " + name + " " + item.Tags + " " + item.VersionLabel + " " + item.Family.ToString("N")).IndexOf(search.Text.Trim(), StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if ((item.Label + " " + name + " " + item.Tags + " " + item.VersionLabel + " " + item.Family.ToString("N") + " " + (store.Sensitive ? "" : item.SearchText)).IndexOf(search.Text.Trim(), StringComparison.OrdinalIgnoreCase) < 0) continue;
                     list.Items.Add(new ListViewItem(new[] { "", item.Label, item.VersionLabel, item.Tags, name }) { Tag=item });
                 }
             }
@@ -217,7 +219,7 @@ namespace QuickShot
         void Configure()
         {
             var options = store.Options;
-            using (var dialog = new Form { Text="历史保留设置", ClientSize=new Size(400,260), StartPosition=FormStartPosition.CenterParent,
+            using (var dialog = new Form { Text="历史保留设置", ClientSize=new Size(420,304), StartPosition=FormStartPosition.CenterParent,
                 FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false })
             {
                 var enabled = new CheckBox { Text="记录截图历史", Checked=options.Enabled, Left=18, Top=15, Width=350 };
@@ -225,8 +227,10 @@ namespace QuickShot
                 var count = new NumericUpDown { Left=170, Top=84, Minimum=1, Maximum=2000, Value=options.Count };
                 var size = new NumericUpDown { Left=170, Top=118, Minimum=1, Maximum=16384, Value=options.Megabytes };
                 var days=new NumericUpDown { Left=170,Top=152,Minimum=0,Maximum=3650,Value=options.Days };
-                var ok = new Button { Left=270, Top=208, Text="保存", DialogResult=DialogResult.OK };
-                dialog.Controls.AddRange(new Control[] { enabled, editable, count, size, days, ok,
+                var index=new CheckBox { Text="本地保存识别文字用于搜索（关闭后清除）",
+                    Left=18,Top=189,Width=385,Checked=options.IndexText };
+                var ok = new Button { Left=270, Top=246, Text="保存", DialogResult=DialogResult.OK };
+                dialog.Controls.AddRange(new Control[] { enabled, editable, count, size, days, index, ok,
                     new Label { Left=18,Top=154,Text="保留天数（0 不限）",AutoSize=true },
                     new Label { Left=18, Top=86, Text="最多保留条数", AutoSize=true },
                     new Label { Left=18, Top=120, Text="容量上限 (MB)", AutoSize=true } });
@@ -234,7 +238,9 @@ namespace QuickShot
                 if ((count.Value < options.Count || size.Value < options.Megabytes ||
                     (days.Value>0 && (options.Days==0 || days.Value<options.Days))) &&
                     MessageBox.Show(this, "降低上限可能立即删除较早记录，继续吗？", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                store.Configure(new HistoryOptions { Enabled=enabled.Checked, Editable=editable.Checked, Count=(int)count.Value, Days=(int)days.Value, Megabytes=(int)size.Value });
+                if (options.IndexText && !index.Checked &&
+                    MessageBox.Show(this,"清除已保存的文字索引？截图和标签会保留。",Text,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
+                store.Configure(new HistoryOptions { IndexText=index.Checked, Enabled=enabled.Checked, Editable=editable.Checked, Count=(int)count.Value, Days=(int)days.Value, Megabytes=(int)size.Value });
             }
         }
 

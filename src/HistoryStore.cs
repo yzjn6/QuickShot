@@ -44,6 +44,7 @@ namespace QuickShot
         [DataMember] internal int Version = 1;
         [DataMember] internal bool Enabled = true;
         [DataMember] internal bool Editable;
+        [DataMember] internal bool IndexText;
         [DataMember] internal int Days;
         [DataMember] internal int Count = 100;
         [DataMember] internal int Megabytes = 500;
@@ -69,6 +70,7 @@ namespace QuickShot
         [DataMember] internal string Tags = "";
         [DataMember] internal Guid ParentId, RootId;
         [DataMember] internal int Revision;
+        internal string SearchText;
         internal Guid Family { get { return RootId==Guid.Empty ? Id : RootId; } }
         internal int Number { get { return Math.Max(1,Revision); } }
         internal string VersionLabel { get { return "第 "+Number+" 版 · "+Id.ToString("N").Substring(0,8); } }
@@ -80,7 +82,12 @@ namespace QuickShot
     {
         readonly string root, config;
         internal HistoryOptions Options { get; private set; }
-        internal bool Sensitive;
+        bool sensitive;
+        internal bool Sensitive
+        {
+            get { return sensitive; }
+            set { if (sensitive!=value) { sensitive=value; Notify(); } }
+        }
         internal bool CanRecord { get { return Options.Enabled && !Sensitive; } }
         internal event Action Changed;
 
@@ -107,6 +114,14 @@ namespace QuickShot
             Directory.CreateDirectory(Path.GetDirectoryName(config));
             JsonFile.Write(config, options);
             Options = options;
+            if (!options.IndexText && Directory.Exists(root))
+            {
+                foreach (string file in Directory.GetFiles(root,"*.ocr"))
+                {
+                    Guid id;
+                    if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file),"N",out id)) File.Delete(file);
+                }
+            }
             Trim();
             Notify();
         }
@@ -115,7 +130,7 @@ namespace QuickShot
         internal string Preview(Guid id) { return FileFor(id, ".png"); }
         internal PinDocument Load(Guid id) { return ProjectFile.Read(FileFor(id, ".qsp")); }
 
-        internal List<HistoryEntry> Entries()
+        internal List<HistoryEntry> Entries(bool includeText=true)
         {
             var entries = new List<HistoryEntry>();
             if (!Directory.Exists(root)) return entries;
@@ -130,7 +145,12 @@ namespace QuickShot
                     if (entry != null && entry.Version == 1 && entry.Id == id && File.Exists(FileFor(id, ".qsp")))
                     {
                         if (entry.Created!=DateTime.MinValue && entry.Created.ToUniversalTime()<cutoff) Remove(entry.Id);
-                        else entries.Add(entry);
+                        else
+                        {
+                            entries.Add(entry);
+                            if (includeText && Options.IndexText && !Sensitive && File.Exists(FileFor(id,".ocr")))
+                                entry.SearchText=JsonFile.Read<string>(FileFor(id,".ocr"));
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -145,11 +165,11 @@ namespace QuickShot
 
         internal CaptureRegion LastRegion()
         {
-            foreach (var item in Entries()) if (item.Region != null) return item.Region;
+            foreach (var item in Entries(false)) if (item.Region != null) return item.Region;
             return null;
         }
 
-        internal void Record(PinDocument document, string action, string path, CaptureRegion region = null, HistoryEntry parent = null)
+        internal void Record(PinDocument document, string action, string path, CaptureRegion region = null, HistoryEntry parent = null, string recognized = null)
         {
             if (!CanRecord) return;
             if (!Directory.Exists(root))
@@ -179,8 +199,26 @@ namespace QuickShot
                 using (var preview = new Bitmap(document.Image, Math.Max(1,(int)(area.Width * ratio)), Math.Max(1,(int)(area.Height * ratio))))
                     ImageFiles.Save(preview, Preview(entry.Id), ImageFormat.Png, false);
                 JsonFile.Write(FileFor(entry.Id, ".json"), entry);
+                if (Options.IndexText && !string.IsNullOrWhiteSpace(recognized))
+                    WriteIndex(entry.Id,recognized);
             }
             catch { Remove(entry.Id); throw; }
+            Trim();
+            Notify();
+        }
+
+        void WriteIndex(Guid id,string text)
+        {
+            int length=Math.Min(16384,text.Length);
+            if (length>0 && char.IsHighSurrogate(text[length-1])) length--;
+            JsonFile.Write(FileFor(id,".ocr"),text.Substring(0,length));
+        }
+
+        internal void IndexRecognized(Guid id,string text)
+        {
+            if (!CanRecord || !Options.IndexText || string.IsNullOrWhiteSpace(text) ||
+                !File.Exists(FileFor(id,".json"))) return;
+            WriteIndex(id,text);
             Trim();
             Notify();
         }
@@ -189,10 +227,10 @@ namespace QuickShot
         {
             long total = 0;
             int kept = 0;
-            foreach (var item in Entries())
+            foreach (var item in Entries(false))
             {
                 long size = 0;
-                foreach (string ext in new[] { ".qsp", ".png", ".json" })
+                foreach (string ext in new[] { ".qsp", ".png", ".json", ".ocr" })
                 {
                     var info = new FileInfo(FileFor(item.Id, ext));
                     if (info.Exists) size += info.Length;
@@ -204,6 +242,7 @@ namespace QuickShot
 
         void Remove(Guid id)
         {
+            File.Delete(FileFor(id, ".ocr"));
             File.Delete(FileFor(id, ".json"));
             File.Delete(FileFor(id, ".qsp"));
             File.Delete(Preview(id));

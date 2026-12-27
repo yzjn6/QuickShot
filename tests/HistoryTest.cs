@@ -39,6 +39,16 @@ namespace QuickShot
                 saved.X = int.MaxValue;
                 if (!saved.Resolve().IsEmpty) return 11;
                 var first = store.Entries()[0];
+                var indexPath=Path.ChangeExtension(store.Preview(first.Id),".ocr");
+                store.IndexRecognized(first.Id,"OFF");
+                if (File.Exists(indexPath))return 22;
+                store.Configure(new HistoryOptions { IndexText=true });
+                store.Sensitive=true;
+                store.IndexRecognized(first.Id,"private");
+                if (File.Exists(indexPath))return 23;
+                store.Sensitive=false;
+                store.IndexRecognized(first.Id,"TraceLineAlpha");
+                if (new HistoryStore(folder).Entries()[0].SearchText!="TraceLineAlpha")return 24;
                 store.SetTags(first.Id,"客户， UI,ui、  客户 ");
                 if(new HistoryStore(folder).Entries()[0].Tags!="客户，UI") return 18;
                 store.Sensitive=true;
@@ -54,6 +64,8 @@ namespace QuickShot
                     var query=(System.Windows.Forms.TextBox)view.Controls[1].Controls[1];
                     query.Text="unknown";
                     if (list.Items.Count!=0) return 20;
+                    query.Text="tracelinealpha";
+                    if (list.Items.Count!=1)return 25;
                     query.Text="客户";
                     if (list.Items.Count!=1 || list.Items[0].SubItems[3].Text!="客户，UI") return 21;
                     view.Close();
@@ -61,6 +73,7 @@ namespace QuickShot
                 using (var loaded = store.Load(first.Id))
                     if (loaded.Layers.Count != 0 || loaded.Original != null) return 2;
                 store.Configure(new HistoryOptions { Count=10, Editable=true });
+                if (File.Exists(indexPath) || store.Entries()[0].Tags!="客户，UI")return 26;
                 File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
                 var start=new Point(10,10);
                 var area=new Rectangle(0,0,160,90);

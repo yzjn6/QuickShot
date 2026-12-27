@@ -2003,11 +2003,13 @@ namespace QuickShot
             {
                 Rectangle crop = _sel;
                 crop.Offset(-_vs.Left, -_vs.Top);
+                var ready=History.Options.IndexText ? ReadyText() : null;
+                string recognized=ready==null ? null : string.Join("\n",ready.ConvertAll(line=>line.Text));
                 bool editable = History.Options.Editable && _shapes.Count > 0 && _textBox == null;
                 using (var snapshot = new PinDocument((Bitmap)image.Clone(), _sel,
                     editable ? ApplyMask(_screen.Clone(crop, _screen.PixelFormat)) : null, editable ? _shapes : null))
                     History.Record(snapshot, HistoryParent==null ? action : "编辑 · "+action, path,
-                        HistoryParent==null ? CaptureRegion.Create(_sel) : null, HistoryParent);
+                        HistoryParent==null ? CaptureRegion.Create(_sel) : null, HistoryParent, recognized);
             }
             catch { if (HistoryFailed != null) HistoryFailed(); }
         }
