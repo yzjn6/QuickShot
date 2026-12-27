@@ -37,7 +37,7 @@ namespace QuickShot
 
             internal long Bytes
             {
-                get { return (long)Document.Image.Width * Document.Image.Height * (Document.Original == null ? 4 : 8); }
+                get { return (long)Document.Image.Width * Document.Image.Height * (Document.Animation!=null ? 4*Document.Animation.Count : Document.Original == null ? 4 : 8); }
             }
         }
 

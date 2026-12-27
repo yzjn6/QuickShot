@@ -80,6 +80,7 @@ namespace QuickShot
     {
         internal void Edit()
         {
+            if (Document.Animation!=null && MessageBox.Show(this,"应用标注后将保留当前帧并转为静态贴图。继续？","动图",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
             var monitor = Screen.FromRectangle(Bounds).Bounds;
             using (var editor = CaptureForm.EditDocument(Document, monitor, delegate(PinDocument next) {
                 var old = Document;

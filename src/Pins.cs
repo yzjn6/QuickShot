@@ -12,14 +12,23 @@ namespace QuickShot
         internal bool Sensitive;
         internal string SourceText,SourceFile;
         internal string Group="默认";
-        internal readonly Bitmap Image;
+        Bitmap still;
+        internal PinAnimation Animation;
+        internal Bitmap Image { get { return Animation==null ? still : Animation.Current; } }
+        internal void Freeze()
+        {
+            if(Animation==null)return;
+            still=new Bitmap(Animation.Current);
+            Animation.Dispose();
+            Animation=null;
+        }
         internal readonly Bitmap Original;
         internal readonly Rectangle Area;
         internal readonly List<ShapeBase> Layers = new List<ShapeBase>();
 
         internal PinDocument(Bitmap image, Rectangle area, Bitmap original, IEnumerable<ShapeBase> layers)
         {
-            Image = image;
+            still = image;
             Area = area;
             Original = original;
             if (layers != null)
@@ -30,7 +39,7 @@ namespace QuickShot
         {
             foreach (var layer in Layers) layer.DisposeResources();
             if (Original != null) Original.Dispose();
-            Image.Dispose();
+            if(Animation!=null)Animation.Dispose(); else still.Dispose();
         }
     }
 
@@ -128,6 +137,7 @@ namespace QuickShot
         internal PinWindow(PinDocument document)
         {
             Document = document;
+            AttachAnimation();
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
@@ -273,6 +283,7 @@ namespace QuickShot
         {
             if (disposing && !IsDisposed)
             {
+                if(animationClock!=null)animationClock.Dispose();
                 menu.Dispose();
                 if (!Retained) Document.Dispose();
             }

@@ -92,14 +92,16 @@ namespace QuickShot
                 {
                     if ((long)image.Width * image.Height > 64000000)
                         throw new InvalidDataException("图片超过 6400 万像素，请先缩小图片。");
-                    Place(new Bitmap(image));
+                    var animation=PinAnimation.Gif(image);
+                    if(animation==null)Place(new Bitmap(image));
+                    else Place(animation.Current,null,null,animation);
                     opened++;
                 }
             }
             return opened != 0;
         }
 
-        void Place(Bitmap bitmap,string text=null,string file=null)
+        void Place(Bitmap bitmap,string text=null,string file=null,PinAnimation animation=null)
         {
             try
             {
@@ -108,9 +110,9 @@ namespace QuickShot
                 int x = Math.Max(0, (work.Width - bitmap.Width) / 2 + offset);
                 int y = Math.Max(0, (work.Height - bitmap.Height) / 2 + offset);
                 var area = new Rectangle(work.Left + x, work.Top + y, bitmap.Width, bitmap.Height);
-                Add(new PinDocument(bitmap, area, null, null) { SourceText=text, SourceFile=file, Sensitive=text!=null || file!=null });
+                Add(new PinDocument(animation==null?bitmap:null, area, null, null) { Animation=animation, SourceText=text, SourceFile=file, Sensitive=text!=null || file!=null });
             }
-            catch { bitmap.Dispose(); throw; }
+            catch { if(animation!=null)animation.Dispose(); else bitmap.Dispose(); throw; }
         }
     }
 }
