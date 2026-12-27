@@ -30,6 +30,22 @@ namespace QuickShot
                     if(f._settings.ContainsKey(ToolKind.Line))return 2;
                     using(var key=new CaptureKey(folder,delegate {}))
                     {
+                        using(var menu=new ContextMenuStrip())
+                        {
+                            menu.Items.Add("快速保存目录…");
+                            menu.Items.Add("截图自动保存…");
+                            menu.Items.Add("退出");
+                            using(var ui=new SettingsWindow(folder,key,new CaptureKey[0],menu))
+                            {
+                                ui.Show();
+                                ui.Search.Text="保存";
+                                if(ui.Results.Items.Count!=2)return 11;
+                                ui.Search.Text="箭头";
+                                if(ui.Results.Items.Count!=1 || !ui.Results.Items[0].ToString().Contains("样式"))return 12;
+                                ui.Search.Text="退出";
+                                if(ui.Results.Items.Count!=0)return 13;
+                            }
+                        }
                         if(key.Load()!=null || key.Current!=(Keys.Control|Keys.Shift|Keys.Alt|Keys.F7))return 3;
                         if(key.Apply(Keys.None,true)!=null)return 4;
                     }

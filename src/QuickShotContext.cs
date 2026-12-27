@@ -111,7 +111,8 @@ namespace QuickShot
                 new CaptureKey(folder,delegate { Recapture(history.LastRegion()); },"last","上次区域",Keys.None)
             };
             menu.Items.Add("设置", null, delegate {
-                if (settings == null || settings.IsDisposed) settings = key.Settings(extraKeys);
+                if (settings == null || settings.IsDisposed) settings = new SettingsWindow(folder,key,extraKeys,menu);
+                if(settings.WindowState==FormWindowState.Minimized)settings.WindowState=FormWindowState.Normal;
                 settings.Show();
                 settings.Activate();
             });
