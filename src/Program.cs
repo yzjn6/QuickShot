@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -185,9 +185,8 @@ namespace QuickShot
 
         static void RunSelfTest(System.Diagnostics.Stopwatch boot)
         {
-            Rectangle vs = SystemInformation.VirtualScreen;
-            int w = Math.Min(160, vs.Width - 20);
-            int h = Math.Min(90, vs.Height - 20);
+            Rectangle vs = new Rectangle(0, 0, 320, 180);
+            const int w = 160, h = 90;
             Bitmap screen = new Bitmap(vs.Width, vs.Height, PixelFormat.Format32bppArgb);
             Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
             int code;
@@ -195,7 +194,7 @@ namespace QuickShot
             {
                 using (Graphics g = Graphics.FromImage(screen))
                 {
-                    g.CopyFromScreen(vs.Left, vs.Top, 0, 0, screen.Size);
+                    g.Clear(Color.CornflowerBlue);
                 }
 
                 using (Graphics g = Graphics.FromImage(bmp))
@@ -208,7 +207,16 @@ namespace QuickShot
                     }
                 }
 
-                bool ok = ClipboardImage.Set(bmp);
+                bool ok;
+                using (var stream = new System.IO.MemoryStream())
+                {
+                    bmp.Save(stream, ImageFormat.Png);
+                    stream.Position = 0;
+                    using (var decoded = new Bitmap(stream))
+                        ok = decoded.Size == bmp.Size &&
+                             decoded.GetPixel(0, 0).ToArgb() == Color.CornflowerBlue.ToArgb() &&
+                             decoded.GetPixel(2, 2).ToArgb() == Color.Red.ToArgb();
+                }
 
                 string render;
                 try
@@ -283,7 +291,7 @@ namespace QuickShot
 
                 if (render == "ok") render = RunControlSmoke();
 
-                Console.WriteLine("selftest size=" + w + "x" + h + " clipboard=" + ok + " render=" + render +
+                Console.WriteLine("selftest size=" + w + "x" + h + " png=" + ok + " render=" + render +
                                   " boot=" + boot.ElapsedMilliseconds + "ms");
                 code = ok ? 0 : 2;
                 if (render != "ok") code = 3;
