@@ -39,6 +39,12 @@ namespace QuickShot
 
             internal List<Rectangle> Levels(Point screen)
             {
+                IntPtr deepest;
+                return Levels(screen,out deepest);
+            }
+
+            internal List<Rectangle> Levels(Point screen,out IntPtr deepest)
+            {
                 var levels=new List<Rectangle> { Area };
                 IntPtr parent=Handle;
                 Rectangle clip=Area;
@@ -54,6 +60,7 @@ namespace QuickShot
                     if(clip!=levels[levels.Count-1])levels.Add(clip);
                     parent=child;
                 }
+                deepest=parent;
                 return levels;
             }
         }

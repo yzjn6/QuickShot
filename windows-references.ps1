@@ -14,3 +14,7 @@ if (!(Test-Path -LiteralPath $decoder) -or !(Test-Path -LiteralPath $core) -or !
 $ocrReferences += @("/r:$decoder", "/resource:$decoder,QuickShot.zxing.dll")
 
 $ocrReferences += @("/r:netstandard.dll", "/r:$core", "/r:$wasapi", "/resource:$core,QuickShot.NAudio.Core.dll", "/resource:$wasapi,QuickShot.NAudio.Wasapi.dll")
+$wpf = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\WPF'
+foreach ($assembly in @('WindowsBase','UIAutomationClient','UIAutomationTypes')) {
+    $ocrReferences += "/r:$wpf\$assembly.dll"
+}

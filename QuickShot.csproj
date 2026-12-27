@@ -22,6 +22,10 @@
     <EmbeddedResource Include="$(PkgZXing_Net)\lib\net48\zxing.dll" LogicalName="QuickShot.zxing.dll" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
+    <Reference Include="WindowsBase;UIAutomationClient;UIAutomationTypes">
+      <HintPath Condition="'$(UseInstalledFramework)' == 'true'">$(FrameworkPathOverride)\WPF\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="System.Runtime" />
     <Reference Include="System.Runtime.WindowsRuntime" />
     <Reference Include="System.Runtime.InteropServices.WindowsRuntime" />

@@ -19,9 +19,13 @@ namespace QuickShot
             {
                 var panel=new Panel { Bounds=new Rectangle(20,20,300,180) };
                 var button=new Button { Bounds=new Rectangle(15,15,150,60) };
+                var strip=new ToolStrip { Dock=DockStyle.Bottom };
+                var item=strip.Items.Add("Virtual command");
+                root.Controls.Add(strip);
                 root.Controls.Add(panel);
                 panel.Controls.Add(button);
                 root.Show();
+                root.TopMost=false; root.TopMost=true; root.BringToFront();
                 root.Refresh();
                 var point=button.PointToScreen(new Point(20,20));
                 var desktop=SystemInformation.VirtualScreen;
@@ -30,11 +34,28 @@ namespace QuickShot
                     picker._curPt=point;
                     picker._candidate=picker.WindowAt(point);
                     var original=picker._candidate;
+
                     if(!picker.CycleLevel(1) || picker._candidate!=root.RectangleToScreen(panel.Bounds))return 8;
                     picker.OnMouseWheel(new MouseEventArgs(MouseButtons.None,0,0,0,-120));
                     if(picker.WindowAt(point)!=panel.RectangleToScreen(button.Bounds))return 9;
                     if(!picker.CycleLevel(1) || picker._candidate!=original)return 10;
                     if(!picker.CycleLevel(-1) || picker._candidate!=panel.RectangleToScreen(button.Bounds))return 11;
+                    var expected=strip.RectangleToScreen(item.Bounds);
+                    var hit=new Point(expected.Left+8,expected.Top+8);
+                    IntPtr leaf;
+                    var native=picker.activeTarget.Levels(hit,out leaf);
+                    if (leaf!=strip.Handle || native.Contains(expected))return 15;
+                    var probe=ElementProbe.Start(leaf,native[native.Count-1],hit);
+                    var elapsed=System.Diagnostics.Stopwatch.StartNew();
+                    while(!probe.IsCompleted && elapsed.ElapsedMilliseconds<3000)
+                    {
+                        Application.DoEvents();
+                        System.Threading.Thread.Sleep(5);
+                    }
+                    if(!probe.IsCompleted) return 13;
+                    foreach(var rect in probe.Result)Console.WriteLine("UIA "+rect);
+                    Console.WriteLine("tool strip item "+expected);
+                    if(!probe.Result.Exists(r=>Math.Abs(r.Left-expected.Left)<3 && Math.Abs(r.Width-expected.Width)<4))return 14;
                     picker._selecting=true;
                     if(picker.CycleLevel(1))return 12;
                 }

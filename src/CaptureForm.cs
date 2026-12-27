@@ -38,7 +38,9 @@ namespace QuickShot
         {
             if (_selected || _selecting || GestureBusy || selectingMask!=SelectionMode.Rectangle ||
                 activeTarget==null || !activeTarget.Area.Contains(_curPt) || (ModifierKeys&Keys.Alt)!=0) return false;
-            var levels=activeTarget.Levels(_curPt);
+            levelPicked=true;
+            var levels=probeTarget==activeTarget && probePoint==_curPt && elementLevels.Count>0
+                ? elementLevels : activeTarget.Levels(_curPt);
             int index=Math.Max(0,levels.IndexOf(_candidate));
             chosenLevel=_candidate=levels[(index+step+levels.Count)%levels.Count];
             Invalidate();
@@ -52,7 +54,10 @@ namespace QuickShot
                     if(target.Area.Contains(p))
                     {
                         if(target!=activeTarget || !chosenLevel.Contains(p) || selectingMask!=SelectionMode.Rectangle)
+                        {
                             chosenLevel=target.Area;
+                            levelPicked=false;
+                        }
                         activeTarget=target;
                         return chosenLevel;
                     }
@@ -169,8 +174,10 @@ namespace QuickShot
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             _curPt = Control.MousePosition;
             _windows=WindowTargets.Snapshot(_vs);
+            probeTimer.Tick+=delegate { PollElements(); };
             Shown+=delegate {
                 if(Bounds!=_vs)Bounds=_vs;
+                probeTimer.Start();
                 Activate();
             };
             _candidate=WindowAt(_curPt);
@@ -1080,6 +1087,8 @@ namespace QuickShot
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (MaskKey(keyData)) return true;
+            if (keyData==Keys.F5 && !_selected && !GestureBusy && selectingMask==SelectionMode.Rectangle)
+            { RefreshCandidates(); return true; }
             if ((keyData==Keys.Tab || keyData==(Keys.Shift|Keys.Tab)) && CycleLevel(keyData==Keys.Tab?1:-1))return true;
             if (!_selected && !GestureBusy && _textBox==null && (keyData & (Keys.Control|Keys.Alt))==0)
             {
@@ -1971,6 +1980,7 @@ namespace QuickShot
             _textFont = null;
             if (disposing)
             {
+                probeTimer.Dispose();
                 if (_tip != null) { _tip.Dispose(); _tip = null; }
                 if (mask!=null) { mask.Dispose(); mask=null; }
                 if (recorder != null) recorder.Dispose();
