@@ -61,6 +61,19 @@ namespace QuickShot
                             case 5:
                                 if (created != 2 || !current.Visible) throw new Exception("restart");
                                 current.Close();
+                                host.Schedule(1);
+                                break;
+                            case 6:
+                                foreach (Form form in Application.OpenForms)
+                                    if (form is DelayWindow) { form.Close(); break; }
+                                break;
+                            case 10:
+                                if (created != 2) throw new Exception("cancelled delay fired");
+                                host.Schedule(1);
+                                break;
+                            case 15:
+                                if (created != 3 || !current.Visible) throw new Exception("delayed capture missing");
+                                current.Close();
                                 result = 0;
                                 host.ExitThread();
                                 break;

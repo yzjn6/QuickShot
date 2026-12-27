@@ -150,6 +150,7 @@ namespace QuickShot
         void CaptureArea(Rectangle area)
         {
             if (stopping) return;
+            if (countdown != null) countdown.Close();
             if (active != null) { active.Activate(); return; }
             try
             {
@@ -175,6 +176,7 @@ namespace QuickShot
             if (disposing && !stopping)
             {
                 stopping = true;
+                if (countdown != null) countdown.Close();
                 server.Dispose();
                 if (historyWindow != null) historyWindow.Dispose();
                 if (settings != null) settings.Dispose();

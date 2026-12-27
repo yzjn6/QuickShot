@@ -84,6 +84,7 @@ namespace QuickShot
             more.DropDownItems.Add("全部屏幕", null, delegate {
                 dispatcher.BeginInvoke(new Action(delegate { CaptureArea(SystemInformation.VirtualScreen); }));
             });
+            AttachDelay(more);
             menu.Items.Add(more);
         }
     }
