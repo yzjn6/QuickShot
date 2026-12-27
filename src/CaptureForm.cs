@@ -84,7 +84,23 @@ namespace QuickShot
         FlowLayoutPanel _subBar;
 
         ToolTip _tip;
-        TextBox _textBox;
+        sealed class AnnotationInput : TextBox
+        {
+            internal bool Composing { get; private set; }
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg==0x10D) Composing=true; // WM_IME_STARTCOMPOSITION
+                base.WndProc(ref m);
+                if (m.Msg==0x10E || m.Msg==0x8) Composing=false; // end or focus loss
+            }
+            protected override bool IsInputKey(Keys key)
+            {
+                if ((key & Keys.KeyCode)==Keys.Escape && !Composing) return true;
+                return base.IsInputKey(key);
+            }
+        }
+
+        AnnotationInput _textBox;
         bool _committingText;
         List<IconButton> _toolBtns;
         List<ColorCell> _colorCells;
@@ -1165,7 +1181,7 @@ namespace QuickShot
         {
             if (_textBox != null) CommitText();
 
-            _textBox = new TextBox();
+            _textBox = new AnnotationInput();
             _textBox.Multiline = true;
             _textBox.AcceptsReturn = true;
             _textBox.WordWrap = false;
@@ -1175,8 +1191,7 @@ namespace QuickShot
             _textBox.Location = ToLocal(screenPt);
             _textBox.KeyDown += TextBoxKeyDown;
             _textBox.TextChanged += TextBoxTextChanged;
-            _textBox.Leave += TextBoxLeave;
-            _textBox.ContextMenu = new ContextMenu();
+            _textBox.AcceptsTab = true;
             Controls.Add(_textBox);
             LayoutTextBox();
             _textBox.Focus();
@@ -1217,6 +1232,7 @@ namespace QuickShot
 
         void TextBoxKeyDown(object sender, KeyEventArgs e)
         {
+            if (_textBox == null || _textBox.Composing) return;
             if(e.KeyCode==Keys.Enter&&!e.Shift){
                 e.Handled=e.SuppressKeyPress=true;
                 CommitText();
@@ -1225,9 +1241,7 @@ namespace QuickShot
             }
             if (e.KeyCode == Keys.Tab)
             {
-                int sel = _textBox.SelectionStart;
-                _textBox.Text = _textBox.Text.Insert(sel, "    ");
-                _textBox.SelectionStart = sel + 4;
+                _textBox.SelectedText = "    ";
                 e.Handled = true;
                 e.SuppressKeyPress = true;
                 return;
@@ -1236,15 +1250,27 @@ namespace QuickShot
             {
                 e.Handled = true;
                 e.SuppressKeyPress = true;
-                CommitText();
+                CancelText();
                 return;
             }
             e.Handled = false;
         }
 
-        void TextBoxLeave(object sender, EventArgs e)
+        void CancelText()
         {
-            CommitText();
+            if (_textBox==null) return;
+            var input=_textBox;
+            _textBox=null;
+            if (_beforeText!=null)
+            {
+                _shapes.Insert(Math.Min(_textIndex,_shapes.Count),_beforeText);
+                if (IsDragMode) _active=_beforeText;
+                _beforeText=null;
+            }
+            Controls.Remove(input);
+            input.Dispose();
+            Focus();
+            Invalidate();
         }
 
         ShapeText BuildTextShape(TextBox tb)
@@ -1280,7 +1306,6 @@ namespace QuickShot
                 }
                 if(string.IsNullOrEmpty(tb.Text)&&_beforeText!=null)Record(_textIndex,_beforeText,null);
                 _beforeText=null;
-                tb.Leave -= TextBoxLeave;
                 Controls.Remove(tb);
                 tb.Dispose();
             }
@@ -1732,6 +1757,7 @@ namespace QuickShot
         void CopyAndQuit(bool clipboardOnly = false)
         {
             if (applyEdit != null && !clipboardOnly) { PinSelection(); return; }
+            if (_textBox!=null) CommitText();
             using (Bitmap bmp = RenderResult())
             {
                 if (_returnPng && !clipboardOnly)
