@@ -1025,6 +1025,7 @@ namespace QuickShot
             }
             if (_selected && _textBox == null && !GestureBusy)
             {
+                if (keyData == Keys.G && !_returnPng && applyEdit == null) { BeginRecording(); return true; }
                 if (keyData == Keys.L && !_returnPng && applyEdit == null) { BeginScroll(); return true; }
                 if (keyData == (Keys.Shift | Keys.C)) { Recognize(false); return true; }
                 if (keyData == (Keys.Control | Keys.Shift | Keys.C)) { Recognize(true); return true; }
@@ -1369,6 +1370,7 @@ namespace QuickShot
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
+            if (!_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Record, "录屏 (G)", delegate { BeginRecording(); }));
             if (!_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Scroll, "长截图 (L)", delegate { BeginScroll(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Barcode, "识别二维码或条码", delegate {
                 using (var image = RenderResult()) BarcodeWindow.Show(this, image);
@@ -1836,6 +1838,7 @@ namespace QuickShot
             _textFont = null;
             if (disposing)
             {
+                if (recorder != null) recorder.Dispose();
                 if (scroll != null) scroll.Close();
                 ShapeBase lastDrawing = _drawing;
                 ShapeBase lastActive = _active;

@@ -115,6 +115,11 @@ namespace QuickShot
             });
             var exit = new ToolStripMenuItem("退出");
             exit.Click += delegate {
+                if (active != null && active.Recording)
+                {
+                    tray.ShowBalloonTip(3000, "录屏进行中", "请先停止录制并关闭预览。", ToolTipIcon.Info);
+                    return;
+                }
                 if (active != null) active.Close();
                 if (pins.RestoreEnabled)
                 {
