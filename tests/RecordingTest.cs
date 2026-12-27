@@ -16,7 +16,9 @@ namespace QuickShot
                 foreach (int y in new[] { area.Top, area.Top+area.Height/2, area.Bottom-1 })
                     if (WindowFromPoint(new Point(x,y)) != source.Handle)
                     {
-                        Console.Error.WriteLine("Recording fixture occluded at {0},{1}",x,y);
+                        var actual=WindowFromPoint(new Point(x,y));
+                        var local=Control.FromHandle(actual);
+                        Console.Error.WriteLine("Recording fixture occluded at {0},{1}, bounds={2}, hit={3}, local={4}",x,y,source.Bounds,actual,local==null?"external":local.GetType().Name);
                         Environment.Exit(4);
                     }
         }
@@ -31,7 +33,7 @@ namespace QuickShot
             File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
             var screen=Screen.PrimaryScreen.WorkingArea;
             var size=new Size(401,251);
-            var area=new Rectangle(screen.Left+43,screen.Top+43,size.Width,size.Height);
+            var area=new Rectangle(screen.Left+(screen.Width-size.Width)/2,screen.Top+(screen.Height-size.Height)/2,size.Width,size.Height);
             using (var source=new Form { FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,
                 Bounds=Rectangle.Inflate(area,10,10),ShowInTaskbar=false,TopMost=true,BackColor=Color.CornflowerBlue })
             using (var controls=new RecordingControl(tool,area,folder))
