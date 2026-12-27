@@ -1,0 +1,189 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+
+namespace QuickShot
+{
+    internal sealed class TableLayout
+    {
+        internal readonly List<int> X,Y;
+        internal readonly string[,] Values;
+        internal readonly List<Rectangle> Merges=new List<Rectangle>();
+        internal bool Ruled;
+        internal int Rows { get { return Y.Count-1; } }
+        internal int Columns { get { return X.Count-1; } }
+
+        TableLayout(List<int> x,List<int> y)
+        {
+            X=x; Y=y;
+            if(Columns<1 || Rows<1 || Columns>256 || Rows>5000 || Columns*Rows>100000)
+                throw new InvalidDataException("表格过大，请缩小识别范围。");
+            Values=new string[Rows,Columns];
+        }
+
+        internal Rectangle Span(int col,int row)
+        {
+            foreach(var r in Merges)if(r.Contains(col,row))return r;
+            return new Rectangle(col,row,1,1);
+        }
+
+        internal Rectangle Bounds(Rectangle span)
+        {
+            return Rectangle.FromLTRB(X[span.Left],Y[span.Top],X[span.Right],Y[span.Bottom]);
+        }
+
+        static byte[] Ink(Bitmap image)
+        {
+            int w=image.Width,h=image.Height;
+            if((long)w*h>32000000)throw new InvalidDataException("请框选较小的表格。");
+            var map=new byte[w*h];
+            var data=image.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+            try
+            {
+                var row=new byte[w*4];
+                for(int y=0;y<h;y++)
+                {
+                    Marshal.Copy(IntPtr.Add(data.Scan0,y*data.Stride),row,0,row.Length);
+                    for(int x=0;x<w;x++)
+                    {
+                        int i=4*x;
+                        if(row[i+3]>128 && row[i]+row[i+1]+row[i+2]<675)map[y*w+x]=1;
+                    }
+                }
+            }
+            finally { image.UnlockBits(data); }
+            return map;
+        }
+
+        static List<int> Lines(byte[] ink,int w,int h,bool vertical)
+        {
+            var lines=new List<int>();
+            int length=vertical?h:w,limit=vertical?w:h,first=-1;
+            for(int i=0;i<=limit;i++)
+            {
+                int run=0,best=0;
+                if(i<limit)
+                    for(int j=0;j<length;j++)
+                    {
+                        run=ink[vertical?j*w+i:i*w+j]!=0 ? run+1 : 0;
+                        best=Math.Max(best,run);
+                    }
+                if(best>=Math.Max(24,length/4))
+                {
+                    if(first<0)first=i;
+                }
+                else if(first>=0)
+                {
+                    if(i-first<=8 && (lines.Count==0 || first-lines[lines.Count-1]>=8))
+                        lines.Add((first+i-1)/2);
+                    first=-1;
+                }
+            }
+            return lines;
+        }
+
+        static bool Border(byte[] ink,int w,int x,int y,int step,int length)
+        {
+            int hits=0;
+            for(int i=2;i<length-1;i++)hits+=ink[y*w+x+i*step];
+            return hits*2>=length-3;
+        }
+
+        void DetectMerges(byte[] ink,int width)
+        {
+            var used=new bool[Rows,Columns];
+            for(int y=0;y<Rows;y++)
+                for(int x=0;x<Columns;x++)
+                {
+                    if(used[y,x])continue;
+                    int right=x+1,bottom=y+1;
+                    while(right<Columns && !used[y,right] &&
+                        !Border(ink,width,X[right],Y[y],width,Y[y+1]-Y[y]))right++;
+                    while(bottom<Rows)
+                    {
+                        bool open=true;
+                        for(int c=x;c<right;c++)
+                            if(used[bottom,c] || Border(ink,width,X[c],Y[bottom],1,X[c+1]-X[c]) ||
+                                (c>x && Border(ink,width,X[c],Y[bottom],width,Y[bottom+1]-Y[bottom])))open=false;
+                        if(!open)break;
+                        bottom++;
+                    }
+                    if(right==x+1 && bottom==y+1)continue;
+                    if(Merges.Count>=2000)throw new InvalidDataException("合并区域过多，请缩小选区。");
+                    Merges.Add(Rectangle.FromLTRB(x,y,right,bottom));
+                    for(int r=y;r<bottom;r++)for(int c=x;c<right;c++)used[r,c]=true;
+                }
+        }
+
+        static int Index(List<int> edges,int value)
+        {
+            int index=edges.BinarySearch(value);
+            return index>=0 ? index : ~index-1;
+        }
+
+        static List<int> Whitespace(List<RecognizedLine> words,int length,bool horizontal,int gap)
+        {
+            var edges=new List<int> { 0 };
+            var spans=words.ConvertAll(a=>a.Bounds);
+            spans.Sort((a,b)=>horizontal?a.Left.CompareTo(b.Left):a.Top.CompareTo(b.Top));
+            int end=0;
+            foreach(var box in spans)
+            {
+                int start=horizontal?box.Left:box.Top;
+                if(end>0 && start-end>=gap)edges.Add((end+start)/2);
+                end=Math.Max(end,horizontal?box.Right:box.Bottom);
+            }
+            edges.Add(length);
+            return edges;
+        }
+
+        internal static TableLayout Read(Bitmap image,List<RecognizedLine> lines)
+        {
+            var words=new List<RecognizedLine>();
+            foreach(var line in lines)
+                if(line.Words!=null && line.Words.Count>0)words.AddRange(line.Words); else words.Add(line);
+            var ink=Ink(image);
+            var x=Lines(ink,image.Width,image.Height,true);
+            var y=Lines(ink,image.Width,image.Height,false);
+            bool ruled=x.Count>=2 && y.Count>=2;
+            if(!ruled)
+            {
+                var heights=words.ConvertAll(word=>word.Bounds.Height);
+                heights.Sort();
+                x=Whitespace(words,image.Width,true,heights.Count==0?12:Math.Max(8,heights[heights.Count/2]));
+                y=Whitespace(words,image.Height,false,1);
+            }
+            var table=new TableLayout(x,y) { Ruled=ruled };
+            if(ruled)table.DetectMerges(ink,image.Width);
+            var cells=new Dictionary<Point,List<RecognizedLine>>();
+            foreach(var word in words)
+            {
+                var b=word.Bounds;
+                int col=Index(x,b.Left+b.Width/2),row=Index(y,b.Top+b.Height/2);
+                if(col<0 || row<0 || col>=table.Columns || row>=table.Rows)continue;
+                var key=table.Span(col,row).Location;
+                if(!cells.ContainsKey(key))cells[key]=new List<RecognizedLine>();
+                cells[key].Add(word);
+            }
+            foreach(var cell in cells)
+            {
+                var parts=new List<string>();
+                var remaining=cell.Value;
+                remaining.Sort((a,b)=>a.Bounds.Top.CompareTo(b.Bounds.Top));
+                for(int i=0;i<remaining.Count;)
+                {
+                    int end=remaining[i].Bounds.Top+Math.Max(1,remaining[i].Bounds.Height/2);
+                    var line=new List<RecognizedLine>();
+                    while(i<remaining.Count && remaining[i].Bounds.Top<=end)line.Add(remaining[i++]);
+                    line.Sort((a,b)=>a.Bounds.Left.CompareTo(b.Bounds.Left));
+                    parts.Add(LocalOcr.Join(line.ConvertAll(a=>a.Text)));
+                }
+                table.Values[cell.Key.Y,cell.Key.X]=string.Join(Environment.NewLine,parts);
+            }
+            return table;
+        }
+    }
+}

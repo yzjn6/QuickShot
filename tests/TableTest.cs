@@ -1,0 +1,49 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Threading;
+
+namespace QuickShot
+{
+    static class TableTest
+    {
+        static RecognizedLine Word(string text,int x,int y)
+        {
+            return new RecognizedLine { Text=text,Bounds=new Rectangle(x,y,55,30) };
+        }
+        [STAThread]
+        static int Main()
+        {
+            using(var image=new Bitmap(761,341))
+            using(var font=new Font("Microsoft YaHei",23))
+            {
+                using(var g=Graphics.FromImage(image))
+                {
+                    g.Clear(Color.White);
+                    foreach(int x in new[]{20,500,740})g.DrawLine(Pens.Black,x,20,x,320);
+                    g.DrawLine(Pens.Black,260,120,260,320);
+                    foreach(int y in new[]{20,120,320})g.DrawLine(Pens.Black,20,y,740,y);
+                    g.DrawLine(Pens.Black,20,220,500,220);
+                    g.DrawString("Sales",font,Brushes.Black,200,44);
+                    g.DrawString("Total",font,Brushes.Black,550,44);
+                    g.DrawString("1123",font,Brushes.Black,60,145);
+                    g.DrawString("4567",font,Brushes.Black,310,145);
+                    g.DrawString("8901",font,Brushes.Black,560,188);
+                }
+                var lines=LocalOcr.Read(image,"en-US",CancellationToken.None);
+                var table=TableLayout.Read(image,lines);
+                if(!table.Ruled || table.Rows!=3 || table.Columns!=3 || table.Merges.Count!=2)return 1;
+                if(table.Span(1,0).Width!=2 || table.Span(2,2).Height!=2)return 2;
+                Console.WriteLine(string.Join("|",table.Values[0,0],table.Values[1,0],table.Values[1,1],table.Values[1,2]));
+                if(table.Values[1,0]!="1123" || table.Values[1,1]!="4567" || table.Values[1,2]!="8901")return 3;
+                using(var g=Graphics.FromImage(image))g.Clear(Color.White);
+                var plain=TableLayout.Read(image,new List<RecognizedLine> {
+                    Word("金额",420,45),Word("项目",40,42),Word("007",420,155),Word("测试",40,155) });
+                if(plain.Ruled || plain.Rows!=2 || plain.Columns!=2 || plain.Values[1,1]!="007" ||
+                    plain.Values[0,0]!="项目")return 4;
+                Console.WriteLine("local OCR, horizontal and vertical merges, borderless reading order ok");
+            }
+            return 0;
+        }
+    }
+}

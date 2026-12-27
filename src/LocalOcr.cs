@@ -15,6 +15,7 @@ namespace QuickShot
     {
         internal string Text;
         internal Rectangle Bounds;
+        internal List<RecognizedLine> Words;
     }
 
     internal static class LocalOcr
@@ -61,6 +62,7 @@ namespace QuickShot
                                 {
                                     Rectangle box = Rectangle.Empty;
                                     var words = new List<string>();
+                                    var parts = new List<RecognizedLine>();
                                     foreach (var word in line.Words)
                                     {
                                         var rect = word.BoundingRect;
@@ -69,8 +71,9 @@ namespace QuickShot
                                         if (!core.Contains(bounds.Left+bounds.Width/2,bounds.Top+bounds.Height/2)) continue;
                                         box = box.IsEmpty ? bounds : Rectangle.Union(box,bounds);
                                         words.Add(word.Text);
+                                        parts.Add(new RecognizedLine { Text=word.Text, Bounds=bounds });
                                     }
-                                    if (words.Count > 0) lines.Add(new RecognizedLine { Bounds=box, Text=Join(words) });
+                                    if (words.Count > 0) lines.Add(new RecognizedLine { Bounds=box, Text=Join(words), Words=parts });
                                 }
                             }
                         }
@@ -84,7 +87,7 @@ namespace QuickShot
             return lines;
         }
 
-        static string Join(List<string> words)
+        internal static string Join(List<string> words)
         {
             var text = new System.Text.StringBuilder();
             foreach (var word in words)
