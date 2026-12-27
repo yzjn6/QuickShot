@@ -65,20 +65,39 @@ namespace QuickShot
 
         internal void Add(PinDocument document)
         {
+            Open(document, null);
+        }
+
+        void Open(PinDocument document, ClosedPin previous)
+        {
             var window = new PinWindow(document);
-            window.FormClosed += delegate { windows.Remove(window); };
+            window.FormClosed += delegate {
+                windows.Remove(window);
+                if (!disposing && !window.DestroyPermanently) Remember(window);
+                UpdateMenu();
+            };
             try
             {
                 EnableDrop(window);
+                if (previous != null) previous.Apply(window);
                 window.Show();
                 windows.Add(window);
+                UpdateMenu();
             }
-            catch { window.Dispose(); throw; }
+            catch
+            {
+                window.Retained = previous != null;
+                window.Dispose();
+                throw;
+            }
         }
 
         public void Dispose()
         {
+            disposing = true;
             foreach (var window in windows.ToArray()) window.Close();
+            foreach (var item in closed) item.Document.Dispose();
+            closed.Clear();
         }
     }
 
@@ -88,7 +107,12 @@ namespace QuickShot
         internal readonly PinDocument Document;
         internal double Zoom { get; private set; }
         Point drag;
-        bool locked;
+        readonly ToolStripMenuItem freeze = new ToolStripMenuItem("锁定位置") { CheckOnClick = true };
+        readonly ToolStripMenuItem top = new ToolStripMenuItem("置顶") { Checked = true, CheckOnClick = true };
+        internal bool Locked { get { return freeze.Checked; } set { freeze.Checked = value; } }
+        internal bool Pinned { get { return top.Checked; } set { top.Checked = value; } }
+        internal bool Retained;
+        internal bool DestroyPermanently;
 
         internal PinWindow(PinDocument document)
         {
@@ -100,16 +124,22 @@ namespace QuickShot
             TopMost = true;
             Bounds = document.Area;
             Zoom = 1;
-            var top = new ToolStripMenuItem("置顶") { Checked = true, CheckOnClick = true };
+
             top.CheckedChanged += delegate { TopMost = top.Checked; };
-            var freeze = new ToolStripMenuItem("锁定位置") { CheckOnClick = true };
-            freeze.CheckedChanged += delegate { locked = freeze.Checked; };
+
+
             menu.Items.Add("复制原尺寸图片", null, delegate {
                 if (!ClipboardImage.Set(Document.Image, Handle)) MessageBox.Show("剪贴板暂时不可用");
             });
             menu.Items.Add("恢复原尺寸", null, delegate { ResizeAt(1, Point.Empty); });
             menu.Items.Add(top);
             menu.Items.Add(freeze);
+            menu.Items.Add("销毁…", null, delegate {
+                if (MessageBox.Show(this, "销毁后无法从最近关闭中恢复。继续吗？", "销毁贴图",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                DestroyPermanently = true;
+                Close();
+            });
             menu.Items.Add("关闭", null, delegate { Close(); });
             ContextMenuStrip = menu;
         }
@@ -118,7 +148,7 @@ namespace QuickShot
 
         internal void ResizeAt(double scale, Point anchor)
         {
-            if (locked) return;
+            if (Locked) return;
             scale = Math.Max(0.05, Math.Min(8, scale));
             var image = Document.Image;
             int w = Math.Max(1, (int)Math.Round(image.Width * scale));
@@ -139,7 +169,7 @@ namespace QuickShot
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (!locked && Capture && e.Button == MouseButtons.Left)
+            if (!Locked && Capture && e.Button == MouseButtons.Left)
                 Location = new Point(Left + e.X - drag.X, Top + e.Y - drag.Y);
         }
 
@@ -170,7 +200,7 @@ namespace QuickShot
             if (disposing && !IsDisposed)
             {
                 menu.Dispose();
-                Document.Dispose();
+                if (!Retained) Document.Dispose();
             }
             base.Dispose(disposing);
         }

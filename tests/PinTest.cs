@@ -33,7 +33,21 @@ namespace QuickShot
                     || pin.Document.Image.GetPixel(30,30).ToArgb() != Color.Blue.ToArgb()) return 2;
                 pin.ResizeAt(2, new Point(50,40));
                 if (pin.Bounds != new Rectangle(30,20,400,280)) return 3;
+                pin.Locked = true;
+                pin.Pinned = false;
+                pin.Opacity = 0.65;
+                workspace.Toggle();
+                if (pin.Visible) return 8;
+                workspace.Toggle();
+                if (!pin.Visible) return 9;
                 pin.Close();
+                workspace.Restore();
+                pin = (PinWindow)Application.OpenForms[0];
+                if (pin.Zoom != 2 || !pin.Locked || pin.Pinned || Math.Abs(pin.Opacity - 0.65) > 0.01 ||
+                    pin.Document.Image.GetPixel(30,30).ToArgb() != Color.Blue.ToArgb()) return 10;
+                pin.DestroyPermanently = true;
+                pin.Close();
+                workspace.Restore();
                 if (workspace.Count != 0) return 4;
                 Directory.CreateDirectory(folder);
                 string path = Path.Combine(folder, "source.png");
