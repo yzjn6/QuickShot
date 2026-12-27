@@ -28,3 +28,16 @@ dotnet build -c Release -p:UseInstalledFramework=true
 在 Windows 交互式桌面运行 `./tests/run-all.ps1`。首次构建需 .NET 8 SDK 从 NuGet 还原 ZXing.Net 0.16.11。Windows 识别接口引用系统 WinMetadata，OCR 回归使用简体中文和英语（美国）语言包。系统语言缺失时，请先在 Windows 语言选项安装文字识别。发布时随附 third-party/Apache-2.0.txt。
 
 脚本分别运行 csc 与 SDK 构建、自检、Review 检查和所有 check-*.ps1 专项脚本。贴图检查会创建重叠的真实窗口并检查系统命中，运行时请避免其他置顶窗口遮挡。OCR、历史、贴图、工程和条码测试仅使用合成样本。真实多屏硬件、输入法、聊天客户端、长时间稳定性仍需另行验收。
+
+## 录屏依赖与专项测试
+
+录屏使用外部进程。仓库不提交 FFmpeg 二进制。install-recording.ps1 从 PyPI 的 imageio-ffmpeg 0.6.0 Windows x64 wheel 提取 FFmpeg 7.1 essentials（gyan.dev，构建参数含 --enable-gpl、--enable-version3、--enable-libx264 和 --enable-libwebp）。脚本固定下载地址、包和可执行文件的 SHA-256。可通过 -OfflineWheel 传入同版本离线包。若另行分发该二进制，需单独核查该构建的许可及对应源码提供条件。测试使用外部编码器，产品包不捆绑它。
+
+~~~powershell
+./install-recording.ps1
+./install-recording.ps1 -Destination ./bin/Release/net48
+python -m pip install Pillow
+./tests/run-all.ps1
+~~~
+
+也可设置环境变量 QUICKSHOT_FFMPEG 指向已有 FFmpeg 供测试脚本使用。录屏测试会在桌面显示专用色块窗口并采集其 401 × 251 像素区域，运行期间不要遮挡。长截图测试也会采集测试窗口区域。临时测试视频解码后清除。音频测试使用合成噪声与静音，不打开硬件输入。1080p30 为合成视频编码测试，不能证明真实桌面持续达到该帧率。
