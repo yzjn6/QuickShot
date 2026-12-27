@@ -1,0 +1,92 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace QuickShot
+{
+    internal static class DocumentMarkdown
+    {
+        static string Literal(string value)
+        {
+            return Regex.Replace((value??"").Replace("&","&amp;").Replace("<","&lt;").Replace(">","&gt;"),
+                @"[\\`*_{}\[\]()#+.!|~-]",m=>"\\"+m.Value);
+        }
+
+        static string Table(TableLayout table)
+        {
+            var output=new StringBuilder();
+            for(int r=0;r<table.Rows;r++)
+            {
+                output.Append("|");
+                for(int c=0;c<table.Columns;c++)
+                    output.Append(" "+Literal(table.Values[r,c]).Replace("\r\n","<br>").Replace("\n","<br>")+" |");
+                output.AppendLine();
+                if(r==0)
+                {
+                    output.Append("|");
+                    for(int c=0;c<table.Columns;c++)output.Append(" --- |");
+                    output.AppendLine();
+                }
+            }
+            return output.ToString();
+        }
+
+        internal static string Read(Bitmap image,List<RecognizedLine> source)
+        {
+            var lines=new List<RecognizedLine>(source);
+            var table=TableLayout.Read(image,source);
+            if(table.Ruled && table.Rows>=2 && table.Columns>=2)
+            {
+                var area=table.Bounds(new Rectangle(0,0,table.Columns,table.Rows));
+                lines.RemoveAll(line=>area.Contains(line.Bounds.Left+line.Bounds.Width/2,line.Bounds.Top+line.Bounds.Height/2));
+                lines.Add(new RecognizedLine { Bounds=area,Text=null });
+            }
+            lines.Sort((a,b)=>a.Bounds.Top==b.Bounds.Top ? a.Bounds.Left.CompareTo(b.Bounds.Left) :
+                a.Bounds.Top.CompareTo(b.Bounds.Top));
+            var heights=new List<int>();
+            foreach(var line in lines)if(line.Text!=null)heights.Add(line.Bounds.Height);
+            heights.Sort();
+            int normal=heights.Count==0?16:Math.Max(1,heights[(heights.Count-1)/2]);
+            var output=new StringBuilder();
+            Rectangle previous=Rectangle.Empty;
+            bool paragraph=false,list=false;
+            foreach(var line in lines)
+            {
+                if(line.Text==null)
+                {
+                    output.AppendLine().AppendLine().Append(Table(table));
+                    paragraph=list=false;
+                    continue;
+                }
+                string text=line.Text.Trim();
+                if(text.Length==0)continue;
+                var bullet=Regex.Match(text,@"^(?:[•●▪◦]|[-*+]\s+|([0-9]{1,5})[.、)]\s*)\s*(.+)$");
+                bool heading=line.Bounds.Height>=normal*1.45 && text.Length<=100;
+                if(bullet.Success)
+                {
+                    output.Append(list?Environment.NewLine:Environment.NewLine+Environment.NewLine);
+                    output.Append(bullet.Groups[1].Success ? bullet.Groups[1].Value+". " : "- ");
+                    output.Append(Literal(bullet.Groups[2].Value));
+                }
+                else if(heading)
+                {
+                    output.AppendLine().AppendLine().Append(line.Bounds.Height>=normal*1.8?"# ":"## ").Append(Literal(text));
+                }
+                else
+                {
+                    bool continuation=paragraph && line.Bounds.Top-previous.Bottom<normal &&
+                        line.Bounds.Top>previous.Top+normal/2 && Math.Abs(line.Bounds.Left-previous.Left)<normal*2;
+                    if(!continuation)output.AppendLine().AppendLine();
+                    else if(output.Length>0 && output[output.Length-1]<128 && text[0]<128)output.Append(' ');
+                    output.Append(Literal(text));
+                }
+                paragraph=!heading && !bullet.Success;
+                list=bullet.Success;
+                previous=line.Bounds;
+            }
+            return output.ToString().Trim()+Environment.NewLine;
+        }
+    }
+}

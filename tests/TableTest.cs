@@ -31,6 +31,8 @@ namespace QuickShot
                     g.DrawString("8901",font,Brushes.Black,560,188);
                 }
                 var lines=LocalOcr.Read(image,"en-US",CancellationToken.None);
+                string markdown=DocumentMarkdown.Read(image,lines);
+                if(!markdown.Contains("| --- | --- | --- |") || !markdown.Contains("1123 | 4567 | 8901"))return 12;
                 var table=TableLayout.Read(image,lines);
                 if(!table.Ruled || table.Rows!=3 || table.Columns!=3 || table.Merges.Count!=2)return 1;
                 if(table.Span(1,0).Width!=2 || table.Span(2,2).Height!=2)return 2;

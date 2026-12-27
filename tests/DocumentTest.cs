@@ -1,0 +1,54 @@
+﻿using System;
+using System.Drawing;
+using System.Collections.Generic;
+using System.IO;
+
+namespace QuickShot
+{
+    static class DocumentTest
+    {
+        static RecognizedLine Line(string text,int y,int h)
+        {
+            return new RecognizedLine { Text=text,Bounds=new Rectangle(20,y,230,h) };
+        }
+
+        [STAThread]
+        static int Main()
+        {
+            using(var image=new Bitmap(520,450))
+            {
+                using(var g=Graphics.FromImage(image))
+                {
+                    g.Clear(Color.White);
+                    g.FillRectangle(Brushes.Coral,30,300,120,80);
+                }
+                var md=DocumentMarkdown.Read(image,new List<RecognizedLine> {
+                    Line("文档标题",10,44),Line("这是第一段",80,20),Line("的第二行",110,20),
+                    Line("• 条目",160,20),Line("2. 第二项",190,20),Line("<img src=x>",230,20)
+                });
+                if(!md.Contains("# 文档标题") || !md.Contains("这是第一段的第二行") ||
+                    !md.Contains("- 条目") || !md.Contains("2. 第二项") || md.Contains("<img"))return 1;
+                string path=Path.GetTempFileName();
+                try
+                {
+                    using(var editor=new DocumentWindow(image,md))
+                    {
+                        editor.Show();
+                        editor.Editor.AppendText("人工校正");
+                        editor.Insert(new Rectangle(30,300,120,80));
+                        editor.Export(path);
+                    }
+                    string saved=File.ReadAllText(path);
+                    if(!saved.Contains("人工校正") || !saved.Contains("![img-"))return 2;
+                    int start=saved.IndexOf("base64,")+7;
+                    using(var stream=new MemoryStream(Convert.FromBase64String(saved.Substring(start))))
+                    using(var picture=new Bitmap(stream))
+                        if(picture.Width!=120 || picture.Height!=80 || picture.GetPixel(10,10).ToArgb()!=Color.Coral.ToArgb())return 3;
+                }
+                finally { File.Delete(path); }
+                Console.WriteLine("Markdown heading, paragraph, lists, HTML escaping, correction and PNG readback ok");
+            }
+            return 0;
+        }
+    }
+}
