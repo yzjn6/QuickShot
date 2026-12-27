@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Windows.Forms;
 namespace QuickShot
 {
     static class ScrollTest
@@ -27,8 +28,61 @@ namespace QuickShot
 
         static void Check(bool ok,string reason) { if (!ok) throw new Exception(reason); }
 
+        static void Live()
+        {
+            Native.SetProcessDpiAwarenessContext(-4);
+            using (var a=Page(0,41))
+            using (var b=Page(93,41))
+            using (var app=new Form { StartPosition=FormStartPosition.Manual, FormBorderStyle=FormBorderStyle.None,
+                Location=new Point(50,60),ClientSize=a.Size,TopMost=true,ShowInTaskbar=false })
+            {
+                app.BackgroundImageLayout=ImageLayout.None;
+                app.BackgroundImage=a;
+                app.Show();
+                app.Refresh();
+                Application.DoEvents();
+                ScrollTarget.DwmFlush();
+                var target=new ScrollTarget(app.Bounds);
+                using (var initial=target.Grab())
+                using (var timer=new Timer { Interval=120 })
+                {
+                    bool complete=false;
+                    int ticks=0;
+                    using (var controller=new ScrollWindow(target,false,initial,delegate(Bitmap image) {
+                        complete=image.Size==new Size(240,413);
+                        using (var result=new ScrollResult(image,null,null))
+                        {
+                            result.Show();
+                            result.Refresh();
+                            result.Close();
+                        }
+                    }))
+                    {
+                        controller.FormClosed+=delegate { Application.ExitThread(); };
+                        controller.Show();
+                        timer.Tick+=delegate {
+                            if (++ticks==2) { app.BackgroundImage=b; app.Refresh(); }
+                            if (controller.Controls[1].Text.Contains("413"))
+                            {
+                                timer.Stop();
+                                foreach (Control button in controller.Controls[2].Controls)
+                                    if (button.Text=="完成") { ((Button)button).PerformClick(); break; }
+                            }
+                            if (ticks>40) { Console.WriteLine(controller.Controls[1].Text); controller.Close(); }
+                        };
+                        timer.Start();
+                        Application.Run();
+                        Check(complete,"desktop capture and output");
+                    }
+                }
+            }
+            Console.WriteLine("desktop capture, live timer, append and result window ok");
+        }
+
+        [STAThread]
         static void Main()
         {
+            Live();
             foreach (bool horizontal in new[] { false,true })
             using (var a=Page(0,41))
             using (var b=Page(93,41))
