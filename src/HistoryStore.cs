@@ -209,6 +209,28 @@ namespace QuickShot
             File.Delete(Preview(id));
         }
 
+        internal void SetTags(Guid id,string value)
+        {
+            if (!CanRecord) throw new InvalidOperationException("历史记录已关闭或处于敏感模式。");
+            var tags=new List<string>();
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string part in value.Split(new[]{',','，','、',';','；'},StringSplitOptions.RemoveEmptyEntries))
+            {
+                string label=part.Trim();
+                if (label.Length>32 || label.IndexOfAny(new[]{'\n','\r','\t'})>=0)
+                    throw new InvalidDataException("每个标签最多 32 个字符。");
+                if (label.Length>0 && seen.Add(label)) tags.Add(label);
+            }
+            if (tags.Count>12) throw new InvalidDataException("每条记录最多 12 个标签。");
+            var path=FileFor(id,".json");
+            var entry=JsonFile.Read<HistoryEntry>(path);
+            if (entry==null || entry.Id!=id || entry.Version!=1) throw new InvalidDataException("历史记录不可用。");
+            entry.Tags=string.Join("，",tags);
+            JsonFile.Write(path,entry);
+            Trim();
+            Notify();
+        }
+
         internal void Delete(IEnumerable<Guid> ids)
         {
             foreach (var id in ids) Remove(id);

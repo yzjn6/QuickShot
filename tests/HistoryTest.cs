@@ -39,6 +39,11 @@ namespace QuickShot
                 saved.X = int.MaxValue;
                 if (!saved.Resolve().IsEmpty) return 11;
                 var first = store.Entries()[0];
+                store.SetTags(first.Id,"客户， UI,ui、  客户 ");
+                if(new HistoryStore(folder).Entries()[0].Tags!="客户，UI") return 18;
+                store.Sensitive=true;
+                try { store.SetTags(first.Id,"blocked"); return 19; } catch(InvalidOperationException) {}
+                store.Sensitive=false;
                 using (var pins = new PinWorkspace())
                 using (var view = new HistoryWindow(store, pins))
                 {
@@ -46,6 +51,11 @@ namespace QuickShot
                     System.Windows.Forms.Application.DoEvents();
                     var list = (HistoryWindow.PreviewList)view.Controls[0];
                     if (list.Items.Count != 1 || list.Items[0].ImageIndex != 0) return 8;
+                    var query=(System.Windows.Forms.TextBox)view.Controls[1].Controls[1];
+                    query.Text="unknown";
+                    if (list.Items.Count!=0) return 20;
+                    query.Text="客户";
+                    if (list.Items.Count!=1 || list.Items[0].SubItems[3].Text!="客户，UI") return 21;
                     view.Close();
                 }
                 using (var loaded = store.Load(first.Id))

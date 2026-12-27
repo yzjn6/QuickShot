@@ -19,16 +19,21 @@ namespace QuickShot
 
         internal HistoryWindow(HistoryStore store, PinWorkspace pins, Action<CaptureRegion> recapture = null)
         {
+            ReaderStyle.Window(this);
+            list.BorderStyle=BorderStyle.None;
+            list.BackColor=Theme.Bg;
+            list.ForeColor=Theme.Icon;
             this.store = store;
             this.pins = pins;
             Text = "QuickShot · 历史记录";
             StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(940,580);
+            Size = new Size(1120,650);
             MinimumSize = new Size(580,360);
             list.Columns.Add("预览",128);
             list.Columns.Add("时间 / 尺寸 / 操作",390);
             list.Columns.Add("版本",168);
-            list.Columns.Add("文件",240);
+            list.Columns.Add("标签",160);
+            list.Columns.Add("文件",220);
             list.SmallImageList = thumbs;
             list.DoubleClick += delegate { Run(Edit); };
             list.Scrolled = LoadPreviews;
@@ -68,6 +73,28 @@ namespace QuickShot
             AddButton("保留设置", Configure);
             Controls.Add(list);
             Controls.Add(bar);
+            var footer=new FlowLayoutPanel { Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(8) };
+            var tags=new TextBox { Width=300,MaxLength=400,AccessibleName="标签，逗号分隔",Margin=new Padding(6,6,6,0) };
+            var apply=new Button { Text="保存标签",Enabled=false };
+            ReaderStyle.Action(apply,false);
+            footer.Controls.Add(new Label { Text="标签",AutoSize=true,Margin=new Padding(4,9,0,0) });
+            footer.Controls.Add(tags);
+            footer.Controls.Add(apply);
+            Controls.Add(footer);
+            tags.Enabled=false;
+            list.SelectedIndexChanged+=delegate {
+                bool single=list.SelectedItems.Count==1;
+                tags.Enabled=apply.Enabled=single && store.CanRecord;
+                tags.Text=single ? ((HistoryEntry)list.SelectedItems[0].Tag).Tags : "";
+            };
+            apply.Click+=delegate { Run(delegate(HistoryEntry entry) {
+                store.SetTags(entry.Id,tags.Text);
+                foreach (ListViewItem row in list.Items)
+                    if (((HistoryEntry)row.Tag).Id==entry.Id) { row.Selected=true; row.EnsureVisible(); break; }
+            }); };
+            tags.KeyDown+=delegate(object sender,KeyEventArgs e) {
+                if (e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true; apply.PerformClick(); }
+            };
             store.Changed += Reload;
             Shown += delegate { Reload(); };
             list.Resize += delegate { LoadPreviews(); };
@@ -76,6 +103,7 @@ namespace QuickShot
         void AddButton(string text, Action action)
         {
             var button = new Button { Text=text, AutoSize=true, MinimumSize=new Size(52,28), Width=56 };
+            ReaderStyle.Action(button,text=="复制");
             button.Click += delegate { try { action(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "历史记录"); } };
             bar.Controls.Add(button);
         }
@@ -138,7 +166,7 @@ namespace QuickShot
                 {
                     string name = string.IsNullOrEmpty(item.ExportPath) ? "" : Path.GetFileName(item.ExportPath);
                     if ((item.Label + " " + name + " " + item.Tags + " " + item.VersionLabel + " " + item.Family.ToString("N")).IndexOf(search.Text.Trim(), StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    list.Items.Add(new ListViewItem(new[] { "", item.Label, item.VersionLabel, name }) { Tag=item });
+                    list.Items.Add(new ListViewItem(new[] { "", item.Label, item.VersionLabel, item.Tags, name }) { Tag=item });
                 }
             }
             finally { list.EndUpdate(); }
