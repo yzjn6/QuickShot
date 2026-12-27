@@ -45,6 +45,9 @@ namespace QuickShot
                         ImageFiles.Save(doc.Image, dialog.FileName, System.Drawing.Imaging.ImageFormat.Png, File.Exists(dialog.FileName));
             });
             ButtonFor("贴图", delegate(HistoryEntry item) { pins.Add(store.Load(item.Id)); });
+            ButtonFor("二维码", delegate(HistoryEntry item) {
+                using (var doc = store.Load(item.Id)) BarcodeWindow.Show(this, doc.Image);
+            });
             ButtonFor("文字识别", delegate(HistoryEntry item) {
                 using (var doc = store.Load(item.Id)) OcrWindow.ShowResult(this, doc.Image, false);
             });

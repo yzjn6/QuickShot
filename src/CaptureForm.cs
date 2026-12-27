@@ -1368,6 +1368,9 @@ namespace QuickShot
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
+            bar.Controls.Add(MakeActionButton(Symbol.Barcode, "识别二维码或条码", delegate {
+                using (var image = RenderResult()) BarcodeWindow.Show(this, image);
+            }));
             bar.Controls.Add(MakeActionButton(Symbol.Ocr, "文字识别 (Shift+C)\n识别并复制退出 (Ctrl+Shift+C)", delegate { Recognize(false); }));
             if (Pin != null) bar.Controls.Add(MakeActionButton(Symbol.Pin, "贴图 (Ctrl+T)", delegate { PinSelection(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Save, "保存为… (Ctrl+S)\n快速保存 (Ctrl+Shift+S)", delegate { SaveToFile(); }));

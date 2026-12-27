@@ -11,6 +11,7 @@ namespace QuickShot
         [STAThread]
         static void Main(string[] args)
         {
+            BarcodeWindow.Initialize();
             IntPtr previous = Native.GetForegroundWindow();
             var boot = System.Diagnostics.Stopwatch.StartNew();
 

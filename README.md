@@ -4,9 +4,9 @@
 
 | 指标 | 数值 |
 |---|---|
-| 单文件体积 | 约 138 KB |
-| 冷启动到可框选 | 约 0.26 s（热启动 0.17 s） |
-| 第三方依赖 | 无，仅系统自带 .NET Framework 4.x |
+| 运行环境 | Windows x64，.NET Framework 4.8 |
+| 文字识别 | Windows 本地 OCR，需要对应语言包 |
+| 第三方依赖 | 内嵌 [ZXing.Net 0.16.11](https://github.com/micjahn/ZXing.Net)（Michael Jahn，[Apache-2.0](third-party/Apache-2.0.txt)） |
 | 工具记忆 | 参数保存在 %LOCALAPPDATA%\QuickShot |
 
 工具栏图标按实际按钮尺寸矢量绘制，无需安装图标字体。
@@ -89,7 +89,7 @@
 
 ## 构建
 
-不使用 csproj，也不使用 NuGet，直接用系统自带的 `csc.exe` 编译：
+首次构建用 .NET 8 SDK 从 NuGet 还原 ZXing.Net，后续可使用本机缓存。详见 [构建和验证](BUILD.md)。也可使用系统 csc 编译。
 
 ```powershell
 .\build.ps1
