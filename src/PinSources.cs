@@ -19,6 +19,9 @@ namespace QuickShot
         internal void AttachSources(ToolStripItemCollection menu)
         {
             menu.Add("从剪贴板贴图", null, delegate { ImportClipboard(); });
+            menu.Add("LaTeX 贴图…",null,delegate {
+                using(var dialog=new FormulaWindow(null,Add))dialog.ShowDialog();
+            });
             menu.Add("本地文件卡…",null,delegate {
                 using(var dialog=new OpenFileDialog { Multiselect=true,RestoreDirectory=true,Filter="文件|*.*" })
                 {

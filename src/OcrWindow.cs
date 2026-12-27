@@ -23,6 +23,7 @@ namespace QuickShot
         CancellationTokenSource cancel;
         bool closing;
         readonly bool quick;
+        internal Action<PinDocument> FormulaPin;
 
         internal OcrWindow(Bitmap source, bool quickCopy)
         {
@@ -46,6 +47,10 @@ namespace QuickShot
             Add("复制选中", delegate { Copy(output.SelectedText); });
             Add("复制全部", delegate { Copy(output.Text); });
             Add("保存 TXT", Save);
+            Add("识别公式",delegate {
+                if(cancel!=null) { status.Text="请等待识别完成或先停止当前任务。"; return; }
+                using(var dialog=new FormulaWindow(image,FormulaPin))dialog.ShowDialog(this);
+            });
             Add("翻译…",delegate {
                 using(var dialog=new TranslationWindow(output.SelectionLength>0?output.SelectedText:output.Text))
                     dialog.ShowDialog(this);
@@ -94,6 +99,8 @@ namespace QuickShot
         {
             using (var window = new OcrWindow(image,quick))
             {
+                var capture=owner as CaptureForm;
+                if(capture!=null)window.FormulaPin=capture.Pin;
                 bool copied=window.ShowDialog(owner)==DialogResult.OK;
                 recognized=window.lines.Count>0;
                 return copied;
