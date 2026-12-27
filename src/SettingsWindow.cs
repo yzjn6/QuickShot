@@ -51,6 +51,7 @@ namespace QuickShot
                 string terms;
                 switch(command.Text)
                 {
+                    case "悬浮截图按钮": terms="浮窗 快捷入口"; break;
                     case "鼠标手势…": terms="全局 修饰键 中键 侧键 动作"; break;
                     case "截图自动保存…": terms="自动保存 留档 触发 保留 容量 目录"; break;
                     case "快速保存目录…": terms="快存 路径 文件夹"; break;
@@ -64,7 +65,7 @@ namespace QuickShot
                 Add(command.Text,terms,delegate {
                     command.PerformClick();
                     var check=command as ToolStripMenuItem;
-                    if(check!=null && (check.CheckOnClick || command.Text.Contains("包含贴图") ||
+                    if(check!=null && (check.CheckOnClick || command.Text.Contains("悬浮") || command.Text.Contains("包含贴图") ||
                         command.Text.StartsWith("启动恢复")))message.Text=command.Text+(check.Checked?" · 已开启":" · 已关闭");
                 });
             }

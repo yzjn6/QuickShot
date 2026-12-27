@@ -55,6 +55,9 @@ namespace QuickShot
                         client.Write(bytes, 0, bytes.Length);
                     }
                 };
+                if(host.Floating.Visible)return 23;
+                host.FloatToggle.PerformClick();
+                if(!host.Floating.Visible)return 24;
                 int step = 0;
                 int result = 1;
                 timer.Tick += delegate {
@@ -67,7 +70,7 @@ namespace QuickShot
                             case 2: if (created != 0) throw new Exception("invalid command"); send(new byte[]{1}); break;
                             case 3: send(new byte[]{1}); break;
                             case 4:
-                                if (created != 1 || !current.Visible) throw new Exception("duplicate or missing capture");
+                                if (host.Floating.Visible || created != 1 || !current.Visible) throw new Exception("duplicate or missing capture");
                                 current.Close();
                                 send(new byte[]{1});
                                 break;
@@ -87,6 +90,9 @@ namespace QuickShot
                             case 15:
                                 if (created != 3 || !current.Visible) throw new Exception("delayed capture missing");
                                 current.Close();
+                                if(!host.Floating.Visible)throw new Exception("floating button not restored");
+                                host.FloatToggle.PerformClick();
+                                if(host.Floating.Visible)throw new Exception("floating button not disabled");
                                 result = 0;
                                 host.ExitThread();
                                 break;

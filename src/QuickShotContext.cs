@@ -120,6 +120,7 @@ namespace QuickShot
             },delegate { return !stopping && active==null && countdown==null; });
             menu.Items.Add("鼠标手势…",null,delegate { gestures.Settings(); });
             menu.Items.Add(gestures.Toggle);
+            AttachFloating(folder);
             menu.Items.Add("设置", null, delegate {
                 if (settings == null || settings.IsDisposed) settings = new SettingsWindow(folder,key,extraKeys,menu);
                 if(settings.WindowState==FormWindowState.Minimized)settings.WindowState=FormWindowState.Normal;
@@ -220,6 +221,7 @@ namespace QuickShot
             if (stopping) return;
             if (countdown != null) countdown.Close();
             if (active != null) { active.Activate(); return; }
+            Floating.Hide();
             Action restore = includePins ? null : pins.HideForCapture();
             try
             {
@@ -233,6 +235,7 @@ namespace QuickShot
                 active.FormClosed += delegate {
                     active = null;
                     if (!stopping && restore != null) restore();
+                    RestoreFloating();
                 };
                 if (!area.IsEmpty) active.SelectRegion(area);
                 active.Show();
@@ -242,6 +245,7 @@ namespace QuickShot
                 if (active != null) active.Dispose();
                 active = null;
                 if (restore != null) restore();
+                RestoreFloating();
                 tray.ShowBalloonTip(3000, "无法截图", ex.Message, ToolTipIcon.Warning);
             }
         }
@@ -255,6 +259,7 @@ namespace QuickShot
                 server.Dispose();
                 if (historyWindow != null) historyWindow.Dispose();
                 if (settings != null) settings.Dispose();
+                Floating.Dispose();
                 gestures.Dispose();
                 key.Dispose();
                 foreach (var binding in extraKeys) binding.Dispose();
