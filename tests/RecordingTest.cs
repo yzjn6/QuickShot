@@ -7,6 +7,20 @@ namespace QuickShot
 {
     static class RecordingTest
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr WindowFromPoint(Point point);
+
+        static void CheckFixture(Form source, Rectangle area)
+        {
+            foreach (int x in new[] { area.Left, area.Left+area.Width/2, area.Right-1 })
+                foreach (int y in new[] { area.Top, area.Top+area.Height/2, area.Bottom-1 })
+                    if (WindowFromPoint(new Point(x,y)) != source.Handle)
+                    {
+                        Console.Error.WriteLine("Recording fixture occluded at {0},{1}",x,y);
+                        Environment.Exit(4);
+                    }
+        }
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -32,8 +46,17 @@ namespace QuickShot
                 foreach (CheckBox audio in controls.Controls[1].Controls) if (audio.Checked) Environment.Exit(3);
                 source.Show();
                 source.Refresh();
-                controls.Shown+=delegate { timer.Start(); start.PerformClick(); };
+                controls.Shown+=delegate {
+                    source.TopMost=false;
+                    source.TopMost=true;
+                    source.BringToFront();
+                    source.Refresh();
+                    CheckFixture(source,area);
+                    timer.Start();
+                    start.PerformClick();
+                };
                 timer.Tick+=delegate {
+                    if (stage<3) CheckFixture(source,area);
                     if (++ticks>170) { Console.Error.WriteLine("timeout "+stage+" "+text.Text); Environment.Exit(1); }
                     if (stage==0 && text.Text.Contains("00:00:01"))
                     {
