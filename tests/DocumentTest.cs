@@ -36,7 +36,10 @@ namespace QuickShot
                         editor.Show();
                         editor.Editor.AppendText("人工校正");
                         editor.Insert(new Rectangle(30,300,120,80));
+                        if(editor.Editor.Text.Contains("base64,"))return 4;
                         editor.Export(path);
+                        editor.Editor.Text=md;
+                        if(editor.Serialize().Contains("base64,"))return 5;
                     }
                     string saved=File.ReadAllText(path);
                     if(!saved.Contains("人工校正") || !saved.Contains("![img-"))return 2;

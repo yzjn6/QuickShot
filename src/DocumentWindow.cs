@@ -14,6 +14,9 @@ namespace QuickShot
             BackColor=Color.FromArgb(38,40,44) };
         internal readonly RichTextBox Editor=new RichTextBox { Dock=DockStyle.Fill,DetectUrls=false,AcceptsTab=true };
         readonly Label status=new Label { Dock=DockStyle.Bottom,Height=26,Text="在原图拖选图片，可插入到光标处。导出前请核对识别结果。" };
+        readonly System.Collections.Generic.Dictionary<string,byte[]> pictures=
+            new System.Collections.Generic.Dictionary<string,byte[]>();
+        long pictureBytes;
         Point start;
         Rectangle selection;
 
@@ -61,7 +64,7 @@ namespace QuickShot
             };
             preview.Resize+=delegate { insert.Enabled=false; selection=Rectangle.Empty; };
             copy.Click+=delegate {
-                try { Clipboard.SetText(Editor.Text); status.Text="已复制"; }
+                try { Clipboard.SetText(Serialize()); status.Text="已复制"; }
                 catch { status.Text="无法写入剪贴板。"; }
             };
             save.Click+=delegate {
@@ -84,11 +87,26 @@ namespace QuickShot
             {
                 crop.Save(stream,ImageFormat.Png);
                 string id="img-"+Guid.NewGuid().ToString("N").Substring(0,10);
+                if(pictureBytes+stream.Length>32*1024*1024)
+                    throw new InvalidDataException("本次编辑已达到 32 MiB 插图上限，请先导出。");
+                pictures.Add(id,stream.ToArray());
+                pictureBytes+=stream.Length;
                 Editor.SelectedText="!["+id+"]["+id+"]";
-                int caret=Editor.SelectionStart;
-                Editor.AppendText("\n\n["+id+"]: data:image/png;base64,"+Convert.ToBase64String(stream.ToArray())+"\n");
-                Editor.Select(caret,0);
             }
+        }
+
+        internal string Serialize()
+        {
+            string body=Editor.Text;
+            var output=new StringBuilder(body);
+            foreach(var item in pictures)
+            {
+                string id=item.Key;
+                if(!System.Text.RegularExpressions.Regex.IsMatch(body,@"!\[[^\]\r\n]*\]\["+id+@"\]"))continue;
+                output.AppendLine().AppendLine().Append("[").Append(id).Append("]: data:image/png;base64,")
+                    .AppendLine(Convert.ToBase64String(item.Value));
+            }
+            return output.ToString();
         }
 
         internal void Export(string path)
@@ -96,7 +114,7 @@ namespace QuickShot
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try
             {
-                File.WriteAllText(temp,Editor.Text,new UTF8Encoding(false));
+                File.WriteAllText(temp,Serialize(),new UTF8Encoding(false));
                 if(File.Exists(path))File.Replace(temp,path,null); else File.Move(temp,path);
             }
             finally { if(File.Exists(temp))File.Delete(temp); }
