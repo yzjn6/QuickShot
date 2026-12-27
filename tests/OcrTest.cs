@@ -25,7 +25,9 @@ namespace QuickShot
                     f.OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,199,73,0));
                     ok=f.textStart>=0 && f.imageText.Range(f.textStart,f.textEnd)=="截图测试";
                     f.OnKeyDown(new KeyEventArgs(Keys.Escape));
-                    ok=ok && f.textStart<0 && f._selected;
+                    ok=ok && f.textStart<0 && f._selected && f.ReadyText()!=null;
+                    f._sel=new Rectangle(1,0,839,300);
+                    ok=ok && f.ReadyText()==null;
                     f.Close();
                 };
                 timer.Start();

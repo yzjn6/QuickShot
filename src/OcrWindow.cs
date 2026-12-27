@@ -21,6 +21,7 @@ namespace QuickShot
         readonly Button run;
         List<RecognizedLine> lines = new List<RecognizedLine>();
         CancellationTokenSource cancel;
+        List<RecognizedLine> initialLines;
         bool closing;
         readonly bool quick;
         internal Action<PinDocument> FormulaPin;
@@ -129,7 +130,11 @@ namespace QuickShot
             using (var window = new OcrWindow(image,quick))
             {
                 var capture=owner as CaptureForm;
-                if(capture!=null)window.FormulaPin=capture.Pin;
+                if(capture!=null)
+                {
+                    window.FormulaPin=capture.Pin;
+                    window.initialLines=capture.ReadyText();
+                }
                 bool copied=window.ShowDialog(owner)==DialogResult.OK;
                 recognized=window.lines.Count>0;
                 return copied;
@@ -150,8 +155,16 @@ namespace QuickShot
             // The worker owns its copy so GDI+ never paints and decodes the same bitmap concurrently.
             try
             {
-                using (var input = (Bitmap)image.Clone())
-                    lines = await Task.Run(delegate { return ScreenOcr.Read(input,tag,token); });
+                if (initialLines!=null)
+                {
+                    lines=initialLines;
+                    initialLines=null;
+                }
+                else
+                {
+                    using (var input = (Bitmap)image.Clone())
+                        lines = await Task.Run(delegate { return ScreenOcr.Read(input,tag,token); });
+                }
                 token.ThrowIfCancellationRequested();
                 output.Lines = lines.ConvertAll(line => line.Text).ToArray();
                 preview.Invalidate();

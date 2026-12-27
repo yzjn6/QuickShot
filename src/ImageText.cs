@@ -79,6 +79,13 @@ namespace QuickShot
 
     internal sealed partial class CaptureForm
     {
+        List<RecognizedLine> scannedLines;
+        internal List<RecognizedLine> ReadyText()
+        {
+            return _selected && _sel==scannedArea && _shapes.Count==0 && mask==null &&
+                _drawing==null && _textBox==null ? scannedLines : null;
+        }
+
         ImageText imageText, pendingText;
         Rectangle scannedArea;
         CancellationTokenSource scan;
@@ -102,6 +109,7 @@ namespace QuickShot
             if (scanDelay!=null) { scanDelay.Dispose(); scanDelay=null; }
             if (scan!=null) { scan.Cancel(); scan.Dispose(); scan=null; }
             imageText=null;
+            scannedLines=null;
             scannedArea=Rectangle.Empty;
         }
 
@@ -151,11 +159,13 @@ namespace QuickShot
                                 }
                                 catch (Exception) { token.ThrowIfCancellationRequested(); }
                             }
-                            var map=new ImageText(ScreenOcr.Read(bmp,ScreenOcr.Auto,token));
+                            var result=ScreenOcr.Read(bmp,ScreenOcr.Auto,token);
+                            var map=new ImageText(result);
                             if (!token.IsCancellationRequested)
                                 BeginInvoke(new Action(delegate {
                                     if (scan==job && _sel==scannedArea && !IsDisposed)
                                     {
+                                        scannedLines=result;
                                         if (textStart<0) imageText=map;
                                         else pendingText=map;
                                     }
