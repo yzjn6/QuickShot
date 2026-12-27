@@ -20,6 +20,7 @@ namespace QuickShot
         readonly Func<CaptureForm> create;
         readonly CaptureKey key;
         Form settings;
+        readonly PinWorkspace pins = new PinWorkspace();
         CaptureForm active;
 
         internal static void Start(bool capture)
@@ -136,6 +137,7 @@ namespace QuickShot
             try
             {
                 active = create();
+                active.Pin = pins.Add;
                 active.FormClosed += delegate { active = null; };
                 active.Show();
             }
@@ -156,6 +158,7 @@ namespace QuickShot
                 if (settings != null) settings.Dispose();
                 key.Dispose();
                 if (active != null) active.Close();
+                pins.Dispose();
                 tray.Visible = false;
                 tray.Dispose();
                 icon.Dispose();

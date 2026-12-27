@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
@@ -7,7 +7,7 @@ namespace QuickShot
     internal enum Symbol
     {
         Move, Rect, Ellipse, Arrow, Number, Pencil, Text, Mosaic, Eraser,
-        Undo, Redo, Close, Save, Copy, Done, SolidRect, SolidEllipse, SolidArrow, Opacity, Bold, Italic, ObjectErase
+        Undo, Redo, Close, Save, Copy, Done, SolidRect, SolidEllipse, SolidArrow, Opacity, Bold, Italic, ObjectErase, Pin
     }
 
     internal static class ToolbarIcons
@@ -79,6 +79,9 @@ namespace QuickShot
                             g.DrawArc(p,10,9,10,10,270,180);Stroke(g,p,15,19,8,19);break;
                         case Symbol.Close:
                             Stroke(g,p,6,6,18,18);Stroke(g,p,6,18,18,6);break;
+                        case Symbol.Pin:
+                            Stroke(g,p,13,3,21,11,18,11,13,16,13,20,4,11,8,11,13,6,13,3);
+                            Stroke(g,p,8.5f,15.5f,3,21);break;
                         case Symbol.Save:
                             Stroke(g,p,12,3,12,15);Stroke(g,p,7.5f,10.5f,12,15,16.5f,10.5f);
                             Stroke(g,p,4,15,4,19,5,20,19,20,20,19,20,15);break;

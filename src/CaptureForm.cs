@@ -1024,6 +1024,7 @@ namespace QuickShot
             }
             if (_selected && _textBox == null && !GestureBusy)
             {
+                if (Pin != null && keyData == (Keys.Control | Keys.T)) { PinSelection(); return true; }
                 if (keyData == (Keys.Control | Keys.C)) { CopyAndQuit(true); return true; }
                 Keys key = keyData & Keys.KeyCode;
                 int step = (keyData & Keys.Shift) != 0 ? 10 : 1;
@@ -1361,6 +1362,7 @@ namespace QuickShot
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
+            if (Pin != null) bar.Controls.Add(MakeActionButton(Symbol.Pin, "贴图 (Ctrl+T)", delegate { PinSelection(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Save, "保存为… (Ctrl+S)\n快速保存 (Ctrl+Shift+S)", delegate { SaveToFile(); }));
             if (_returnPng)
             {
