@@ -19,6 +19,15 @@ namespace QuickShot
                 store.Sensitive = false;
                 store.Record(doc, "copy", null);
                 var first = store.Entries()[0];
+                using (var pins = new PinWorkspace())
+                using (var view = new HistoryWindow(store, pins))
+                {
+                    view.Show();
+                    System.Windows.Forms.Application.DoEvents();
+                    var list = (HistoryWindow.PreviewList)view.Controls[0];
+                    if (list.Items.Count != 1 || list.Items[0].ImageIndex != 0) return 8;
+                    view.Close();
+                }
                 using (var loaded = store.Load(first.Id))
                     if (loaded.Layers.Count != 0 || loaded.Original != null) return 2;
                 store.Configure(new HistoryOptions { Count=1, Editable=true });

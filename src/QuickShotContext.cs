@@ -19,6 +19,8 @@ namespace QuickShot
         volatile bool stopping;
         readonly Func<CaptureForm> create;
         readonly CaptureKey key;
+        readonly HistoryStore history;
+        HistoryWindow historyWindow;
         Form settings;
         readonly PinWorkspace pins = new PinWorkspace();
         CaptureForm active;
@@ -66,6 +68,16 @@ namespace QuickShot
             dispatcher.CreateControl();
             menu.Items.Add("截图", null, delegate { dispatcher.BeginInvoke(new Action(Capture)); });
             string folder = factory == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickShot") : Path.Combine(Path.GetTempPath(), name);
+            history = new HistoryStore(folder);
+            menu.Items.Add("历史记录", null, delegate {
+                if (historyWindow == null || historyWindow.IsDisposed) historyWindow = new HistoryWindow(history, pins);
+                historyWindow.Show();
+                if (historyWindow.WindowState == FormWindowState.Minimized) historyWindow.WindowState = FormWindowState.Normal;
+                historyWindow.Activate();
+            });
+            var sensitive = new ToolStripMenuItem("敏感模式（本次运行不记录历史）") { CheckOnClick = true };
+            sensitive.CheckedChanged += delegate { history.Sensitive = sensitive.Checked; };
+            menu.Items.Add(sensitive);
             pins.AttachSources(menu);
             pins.AttachManagement(menu);
             key = new CaptureKey(folder, Capture);
@@ -140,6 +152,8 @@ namespace QuickShot
             {
                 active = create();
                 active.Pin = pins.Add;
+                active.History = history;
+                active.HistoryFailed = delegate { tray.ShowBalloonTip(3000, "截图操作已完成", "无法写入历史记录。", ToolTipIcon.Warning); };
                 active.FormClosed += delegate { active = null; };
                 active.Show();
             }
@@ -157,6 +171,7 @@ namespace QuickShot
             {
                 stopping = true;
                 server.Dispose();
+                if (historyWindow != null) historyWindow.Dispose();
                 if (settings != null) settings.Dispose();
                 key.Dispose();
                 if (active != null) active.Close();

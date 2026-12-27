@@ -1688,6 +1688,24 @@ namespace QuickShot
             return bmp;
         }
 
+        internal HistoryStore History;
+        internal Action HistoryFailed;
+
+        internal void RecordOutput(Bitmap image, string action, string path)
+        {
+            if (History == null || !History.CanRecord) return;
+            try
+            {
+                Rectangle crop = _sel;
+                crop.Offset(-_vs.Left, -_vs.Top);
+                bool editable = History.Options.Editable && _shapes.Count > 0 && _textBox == null;
+                using (var snapshot = new PinDocument((Bitmap)image.Clone(), _sel,
+                    editable ? _screen.Clone(crop, _screen.PixelFormat) : null, editable ? _shapes : null))
+                    History.Record(snapshot, action, path);
+            }
+            catch { if (HistoryFailed != null) HistoryFailed(); }
+        }
+
         void CopyAndQuit(bool clipboardOnly = false)
         {
             if (applyEdit != null && !clipboardOnly) { PinSelection(); return; }
@@ -1707,6 +1725,7 @@ namespace QuickShot
                     MessageBox.Show(this, "剪贴板暂时不可用，请重新确认截图。", "QuickShot");
                     return;
                 }
+                else RecordOutput(bmp, "复制", null);
             }
             Quit();
         }
@@ -1717,7 +1736,10 @@ namespace QuickShot
             {
                 string path;
                 using (var bmp = RenderResult())
+                {
                     path = ImageFiles.QuickSave(bmp, _folder, DateTime.Now);
+                    RecordOutput(bmp, "快速保存", path);
+                }
                 if (_tip == null) _tip = new ToolTip();
                 Point location = PointToClient(Cursor.Position);
                 _tip.Show("已保存到 " + path, this, location.X, location.Y + 20, 4500);
@@ -1758,7 +1780,10 @@ namespace QuickShot
                             "保存为", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
                             MessageBoxDefaultButton.Button2) != DialogResult.Yes) continue;
                         using (Bitmap bmp = RenderResult())
+                        {
                             ImageFiles.Save(bmp, dlg.FileName, ext == ".png" ? ImageFormat.Png : ImageFormat.Jpeg, replace);
+                            RecordOutput(bmp, "保存为", dlg.FileName);
+                        }
                     }
                     catch (Exception ex)
                     {

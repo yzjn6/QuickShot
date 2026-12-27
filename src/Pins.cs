@@ -47,6 +47,7 @@ namespace QuickShot
                 rendered = RenderResult();
                 if (_shapes.Count != 0) original = _screen.Clone(crop, _screen.PixelFormat);
                 deliver(new PinDocument(rendered, _sel, original, _shapes));
+                RecordOutput(rendered, "贴图", null);
             }
             catch (Exception ex)
             {
