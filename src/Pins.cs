@@ -8,6 +8,8 @@ namespace QuickShot
 {
     internal sealed class PinDocument : IDisposable
     {
+        internal Guid Id = Guid.NewGuid();
+        internal bool Sensitive;
         internal readonly Bitmap Image;
         internal readonly Bitmap Original;
         internal readonly Rectangle Area;
@@ -67,10 +69,11 @@ namespace QuickShot
 
         internal void Add(PinDocument document)
         {
+            if (IsSensitive != null && IsSensitive()) document.Sensitive = true;
             Open(document, null);
         }
 
-        void Open(PinDocument document, ClosedPin previous)
+        void Open(PinDocument document, ClosedPin previous, Placement placement = null)
         {
             var window = new PinWindow(document);
             window.FormClosed += delegate {
@@ -82,7 +85,9 @@ namespace QuickShot
             {
                 EnableDrop(window);
                 if (previous != null) previous.Apply(window);
-                window.Show();
+                if (placement != null) Position(window, placement);
+                if (placement == null || placement.Visible) window.Show();
+                if (placement != null && placement.Transparent) window.PassThrough = true;
                 windows.Add(window);
                 UpdateMenu();
             }
@@ -97,7 +102,7 @@ namespace QuickShot
         public void Dispose()
         {
             disposing = true;
-            foreach (var window in windows.ToArray()) window.Close();
+            foreach (var window in windows.ToArray()) { window.Close(); window.Dispose(); }
             foreach (var item in closed) item.Document.Dispose();
             closed.Clear();
         }

@@ -81,6 +81,8 @@ namespace QuickShot
             var monitor = Screen.FromRectangle(Bounds).Bounds;
             using (var editor = CaptureForm.EditDocument(Document, monitor, delegate(PinDocument next) {
                 var old = Document;
+                next.Id = old.Id;
+                next.Sensitive = old.Sensitive;
                 Document = next;
                 old.Dispose();
                 Invalidate();

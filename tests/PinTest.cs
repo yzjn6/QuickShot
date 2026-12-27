@@ -120,7 +120,35 @@ namespace QuickShot
                 try { workspace.Import(new DataObject(DataFormats.Text, "https://example.invalid/a.png")); return 7; }
                 catch (InvalidDataException) { }
             }
-            Console.WriteLine("pin crop/layers/zoom/lifetime ok");
+            Guid id;
+            using (var workspace = new PinWorkspace())
+            {
+                workspace.LoadSession(folder);
+                if (workspace.RestoreEnabled) return 22;
+                var doc = new PinDocument(new Bitmap(120,80),new Rectangle(30,30,120,80),null,null);
+                id = doc.Id;
+                workspace.Add(doc);
+                var pin = (PinWindow)Application.OpenForms[0];
+                pin.ResizeAt(2,Point.Empty);
+                pin.Locked = true;
+                pin.PassThrough = true;
+                workspace.IsSensitive = delegate { return true; };
+                workspace.Add(new PinDocument(new Bitmap(80,80),new Rectangle(30,30,80,80),null,null));
+                workspace.SetRestore(true);
+            }
+            using (var workspace = new PinWorkspace())
+            {
+                if (workspace.LoadSession(folder) != 0 || workspace.Count != 1) return 23;
+                var pin = (PinWindow)Application.OpenForms[0];
+                if (pin.Document.Id != id || pin.Zoom != 2 || !pin.Locked || !pin.PassThrough) return 24;
+                workspace.SetRestore(false);
+            }
+            using (var workspace = new PinWorkspace())
+            {
+                workspace.LoadSession(folder);
+                if (workspace.Count != 0 || workspace.RestoreEnabled) return 25;
+            }
+            Console.WriteLine("pin crop/layers/zoom/lifetime/session/privacy ok");
             return 0;
         }
     }

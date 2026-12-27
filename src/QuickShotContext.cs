@@ -80,6 +80,7 @@ namespace QuickShot
             var sensitive = new ToolStripMenuItem("敏感模式（本次运行不记录历史）") { CheckOnClick = true };
             sensitive.CheckedChanged += delegate { history.Sensitive = sensitive.Checked; };
             menu.Items.Add(sensitive);
+            pins.IsSensitive = delegate { return history.Sensitive; };
             pins.AttachSources(menu);
             pins.AttachManagement(menu);
             string captureOption = Path.Combine(folder, "include-pins.json");
@@ -112,12 +113,27 @@ namespace QuickShot
                     catch (Exception ex) { MessageBox.Show(ex.Message, "无法设置快速保存目录"); }
                 }
             });
-            menu.Items.Add("退出", null, delegate { ExitThread(); });
+            var exit = new ToolStripMenuItem("退出");
+            exit.Click += delegate {
+                if (active != null) active.Close();
+                if (pins.RestoreEnabled)
+                {
+                    try { pins.SetRestore(true); }
+                    catch (Exception ex)
+                    {
+                        if (MessageBox.Show("贴图保存失败，仍然退出？\n" + ex.Message, "QuickShot",
+                            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                    }
+                }
+                ExitThread();
+            };
             tray.Icon = icon;
             tray.Text = "QuickShot · 双击截图";
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { Capture(); };
             tray.Visible = true;
+            pins.AttachSession(menu, folder, tray);
+            menu.Items.Add(exit);
             string warning = key.Load();
             if (warning != null) tray.ShowBalloonTip(3000, "截图快捷键未启用", warning, ToolTipIcon.Warning);
             new Thread(Listen) { IsBackground = true }.Start();
