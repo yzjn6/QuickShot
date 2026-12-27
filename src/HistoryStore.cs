@@ -44,12 +44,13 @@ namespace QuickShot
         [DataMember] internal int Version = 1;
         [DataMember] internal bool Enabled = true;
         [DataMember] internal bool Editable;
+        [DataMember] internal int Days;
         [DataMember] internal int Count = 100;
         [DataMember] internal int Megabytes = 500;
 
         internal void Validate()
         {
-            if (Version != 1 || Count < 1 || Count > 2000 || Megabytes < 1 || Megabytes > 16384)
+            if (Version != 1 || Days<0 || Days>3650 || Count < 1 || Count > 2000 || Megabytes < 1 || Megabytes > 16384)
                 throw new InvalidDataException("历史设置无效");
         }
     }
@@ -118,6 +119,7 @@ namespace QuickShot
         {
             var entries = new List<HistoryEntry>();
             if (!Directory.Exists(root)) return entries;
+            DateTime cutoff=Options.Days==0 ? DateTime.MinValue : DateTime.UtcNow.AddDays(-Options.Days);
             foreach (var file in Directory.GetFiles(root, "*.json"))
             {
                 Guid id;
@@ -126,7 +128,10 @@ namespace QuickShot
                 {
                     var entry = JsonFile.Read<HistoryEntry>(file);
                     if (entry != null && entry.Version == 1 && entry.Id == id && File.Exists(FileFor(id, ".qsp")))
-                        entries.Add(entry);
+                    {
+                        if (entry.Created!=DateTime.MinValue && entry.Created.ToUniversalTime()<cutoff) Remove(entry.Id);
+                        else entries.Add(entry);
+                    }
                 }
                 catch (Exception ex)
                 {

@@ -189,21 +189,24 @@ namespace QuickShot
         void Configure()
         {
             var options = store.Options;
-            using (var dialog = new Form { Text="历史保留设置", ClientSize=new Size(400,225), StartPosition=FormStartPosition.CenterParent,
+            using (var dialog = new Form { Text="历史保留设置", ClientSize=new Size(400,260), StartPosition=FormStartPosition.CenterParent,
                 FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false })
             {
                 var enabled = new CheckBox { Text="记录截图历史", Checked=options.Enabled, Left=18, Top=15, Width=350 };
                 var editable = new CheckBox { Text="保留可编辑原图（包含遮挡前的内容）", Checked=options.Editable, Left=18, Top=45, Width=360 };
                 var count = new NumericUpDown { Left=170, Top=84, Minimum=1, Maximum=2000, Value=options.Count };
                 var size = new NumericUpDown { Left=170, Top=118, Minimum=1, Maximum=16384, Value=options.Megabytes };
-                var ok = new Button { Left=270, Top=170, Text="保存", DialogResult=DialogResult.OK };
-                dialog.Controls.AddRange(new Control[] { enabled, editable, count, size, ok,
+                var days=new NumericUpDown { Left=170,Top=152,Minimum=0,Maximum=3650,Value=options.Days };
+                var ok = new Button { Left=270, Top=208, Text="保存", DialogResult=DialogResult.OK };
+                dialog.Controls.AddRange(new Control[] { enabled, editable, count, size, days, ok,
+                    new Label { Left=18,Top=154,Text="保留天数（0 不限）",AutoSize=true },
                     new Label { Left=18, Top=86, Text="最多保留条数", AutoSize=true },
                     new Label { Left=18, Top=120, Text="容量上限 (MB)", AutoSize=true } });
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                if ((count.Value < options.Count || size.Value < options.Megabytes) &&
+                if ((count.Value < options.Count || size.Value < options.Megabytes ||
+                    (days.Value>0 && (options.Days==0 || days.Value<options.Days))) &&
                     MessageBox.Show(this, "降低上限可能立即删除较早记录，继续吗？", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                store.Configure(new HistoryOptions { Enabled=enabled.Checked, Editable=editable.Checked, Count=(int)count.Value, Megabytes=(int)size.Value });
+                store.Configure(new HistoryOptions { Enabled=enabled.Checked, Editable=editable.Checked, Count=(int)count.Value, Days=(int)days.Value, Megabytes=(int)size.Value });
             }
         }
 

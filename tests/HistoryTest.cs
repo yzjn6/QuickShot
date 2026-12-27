@@ -95,6 +95,16 @@ namespace QuickShot
                 if (!File.Exists(exported) || store.Entries().Count != 0 || !File.Exists(bad)) return 6;
                 File.Delete(exported);
                 File.Delete(bad);
+                store.Record(doc,"past",null);
+                var past=store.Entries()[0];
+                past.Created=DateTime.UtcNow.AddDays(-8);
+                JsonFile.Write(Path.ChangeExtension(store.Preview(past.Id),".json"),past);
+                if (new HistoryStore(folder).Entries().Count!=1) return 15;
+                store.Configure(new HistoryOptions { Days=7 });
+                if (new HistoryStore(folder).Entries().Count!=0 || File.Exists(store.Preview(past.Id))) return 16;
+                try { store.Configure(new HistoryOptions { Days=-1 }); return 17; }
+                catch (InvalidDataException) { }
+                Console.WriteLine("age retention opt-in, expiry and invalid setting ok");
                 store.Configure(new HistoryOptions { Enabled=false });
                 new HistoryStore(folder).Record(doc, "off", null);
                 if (store.Entries().Count != 0) return 7;
