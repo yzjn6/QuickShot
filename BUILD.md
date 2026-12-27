@@ -55,3 +55,19 @@ python -m pip install Pillow==12.3.0 openpyxl==3.1.5
 发布脚本在 _local_ 下获取 WiX Toolset 4.0.6，并以锁定模式还原 .NET 依赖。默认执行全套回归，若没有指定 QUICKSHOT_FFMPEG，将运行带校验的 install-recording.ps1 准备测试编码器。只有已完成回归且仅重新打包时才考虑 -SkipTests。首次还原工具、NuGet 依赖和测试编码器需要访问相应源，程序基础功能无需这些下载。
 
 输出到 release/版本号，含当前用户 MSI、便携 ZIP、源码 ZIP 和 SHA256SUMS.txt。发布前递增三段数字版本，不保证相同版本重复安装能完成升级。验证脚本执行 MSI 管理解包，检查两种应用包的清单、版本、内容与自检，不修改已安装应用。自动化不能替代真实安装、升级、卸载及回退验证。此流程可从同一份源码重建，ZIP 时间戳和 MSI 标识可能变化。
+
+## 可选数学 OCR 专项验证
+
+在 Windows x64 Python 3.11 环境准备。以下命令在仓库目录执行，联网安装后可准备离线副本。
+
+~~~powershell
+./install-formula.ps1
+./tests/formula-regression.ps1
+./tests/formula-regression.ps1 stress
+New-Item -ItemType Directory -Force _local_/offline/wheels | Out-Null
+python -m pip download --require-hashes --only-binary=:all: -r tools/formula-requirements.txt -d _local_/offline/wheels
+Copy-Item -LiteralPath tools/formula/models -Destination _local_/offline/models -Recurse
+./install-formula.ps1 -OfflineFolder (Resolve-Path _local_/offline).Path
+~~~
+
+专项测试可设置 QUICKSHOT_FORMULA 为已安装的 tools/formula 绝对目录。默认全量测试不联网拉取可选数学模型。SDK 输出目录可用 ./install-formula.ps1 -Destination ./bin/Release/net48 单独配置。不要把虚拟环境、用户图片或模型提交到源码。
