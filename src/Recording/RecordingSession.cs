@@ -148,6 +148,7 @@ namespace QuickShot
                 parts.Add(pending);
                 completed+=frames;
                 Playlist=MediaTool.Playlist(folder,parts);
+                RecordingDraft.Save(folder,parts,completed/(double)rate,HasAudio);
                 if (audioError!=null) throw new IOException("音频采集已中断，已保留可用部分。"+audioError.Message);
             }
             finally
@@ -171,6 +172,7 @@ namespace QuickShot
             foreach (string file in parts) File.Delete(file);
             if (pending!=null) File.Delete(pending);
             if (Playlist!=null) File.Delete(Playlist);
+            File.Delete(Path.Combine(folder,"draft.json"));
             if (Directory.GetFileSystemEntries(folder).Length==0) Directory.Delete(folder);
         }
 

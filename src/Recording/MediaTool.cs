@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace QuickShot
 {
@@ -18,6 +19,23 @@ namespace QuickShot
                 !string.Equals(Path.GetExtension(path),".exe",StringComparison.OrdinalIgnoreCase))
                 throw new FileNotFoundException("请指定本机 FFmpeg 程序。");
             PathName=path;
+        }
+
+        internal static MediaTool Choose(Form owner,string folder)
+        {
+            string config=Path.Combine(folder,"ffmpeg-path.txt");
+            string path=File.Exists(config) ? File.ReadAllText(config) : Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tools","ffmpeg.exe");
+            if (!File.Exists(path))
+            {
+                using (var picker=new OpenFileDialog { Title="选择受信任的 FFmpeg 程序（仅录屏需要）",Filter="FFmpeg|ffmpeg*.exe",RestoreDirectory=true })
+                {
+                    if (picker.ShowDialog(owner)!=DialogResult.OK) return null;
+                    path=picker.FileName;
+                    Directory.CreateDirectory(folder);
+                    File.WriteAllText(config,path);
+                }
+            }
+            return new MediaTool(path);
         }
 
         internal static string Quote(string path)

@@ -71,6 +71,7 @@ namespace QuickShot
             string folder = factory == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickShot") : Path.Combine(Path.GetTempPath(), name);
             history = new HistoryStore(folder);
             AttachRegions();
+            RecordingDraft.Attach(menu,folder,delegate { return active==null || !active.Recording; });
             menu.Items.Add("历史记录", null, delegate {
                 if (historyWindow == null || historyWindow.IsDisposed) historyWindow = new HistoryWindow(history, pins, Recapture);
                 historyWindow.Show();

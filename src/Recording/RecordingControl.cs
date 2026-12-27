@@ -27,19 +27,9 @@ namespace QuickShot
             }
             try
             {
-                string config=Path.Combine(_folder,"ffmpeg-path.txt");
-                string path=File.Exists(config) ? File.ReadAllText(config) : Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"tools","ffmpeg.exe");
-                if (!File.Exists(path))
-                {
-                    using (var picker=new OpenFileDialog { Title="选择受信任的 FFmpeg 程序（仅录屏需要）",Filter="FFmpeg|ffmpeg*.exe",RestoreDirectory=true })
-                    {
-                        if (picker.ShowDialog(this)!=DialogResult.OK) return;
-                        path=picker.FileName;
-                        Directory.CreateDirectory(_folder);
-                        File.WriteAllText(config,path);
-                    }
-                }
-                recorder=new RecordingControl(new MediaTool(path),_sel,_folder);
+                var tool=MediaTool.Choose(this,_folder);
+                if (tool==null) return;
+                recorder=new RecordingControl(tool,_sel,_folder);
                 recorder.FormClosed+=delegate {
                     bool recorded=recorder.Recorded;
                     recorder=null;

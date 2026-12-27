@@ -71,7 +71,12 @@ namespace QuickShot
                 }
                 Console.WriteLine("1080p30 synthetic pause/resume seconds "+session.Duration);
                 tool.Export(session.Playlist,Path.Combine(folder,"1080.mp4"),0,session.Duration,30,256,80,false,false,token);
+                var saved=RecordingDraft.Find(folder);
+                if (saved.Count!=1 || saved[0].Names.Count!=2 || saved[0].Seconds!=session.Duration) throw new Exception("recovery");
+                File.Delete(session.Playlist);
+                if (!File.Exists(saved[0].Playlist())) throw new Exception("rebuild");
                 session.Discard();
+                if (RecordingDraft.Find(folder).Count!=0) throw new Exception("discard");
                 if (Directory.Exists(session.Folder)) throw new Exception("cleanup");
             }
             var parts=new string[2];
