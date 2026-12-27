@@ -140,7 +140,14 @@ namespace QuickShot
             var a = s as ShapeArrow;
             var n = s as ShapeNumber;
             var t = s as ShapeText;
-            if (r != null) { w.Write(r is ShapeSpotlight ? 10 : 1); PointTo(w,r.Start); PointTo(w,r.End); w.Write(r.StrokeWidth); w.Write(r.Filled); }
+            var lens=s as ShapeMagnify;
+            if (lens!=null)
+            {
+                w.Write(11); PointTo(w,lens.Start); PointTo(w,lens.End); w.Write(lens.StrokeWidth);
+                w.Write(lens.Factor); w.Write(lens.Connector); w.Write(lens.IncludeLayers); w.Write(lens.Source.HasValue);
+                if (lens.Source.HasValue) PointTo(w,lens.Source.Value);
+            }
+            else if (r != null) { w.Write(r is ShapeSpotlight ? 10 : 1); PointTo(w,r.Start); PointTo(w,r.End); w.Write(r.StrokeWidth); w.Write(r.Filled); }
             else if (e != null) { w.Write(2); PointTo(w,e.Start); PointTo(w,e.End); w.Write(e.StrokeWidth); w.Write(e.Filled); }
             else if (a != null) { w.Write(3); PointTo(w,a.Start); PointTo(w,a.End); w.Write(a.ArrowSize); w.Write(a.Filled); }
             else if (n != null)
@@ -176,6 +183,12 @@ namespace QuickShot
             ShapeBase shape;
             switch (r.ReadInt32())
             {
+                case 11:
+                    var lens=new ShapeMagnify { Start=ReadPoint(r),End=ReadPoint(r),StrokeWidth=Limit(r.ReadInt32(),1,16),
+                        Factor=Limit(r.ReadInt32(),2,8),Connector=r.ReadBoolean(),IncludeLayers=r.ReadBoolean() };
+                    if (r.ReadBoolean()) lens.Source=ReadPoint(r);
+                    shape=lens;
+                    break;
                 case 10: shape = new ShapeSpotlight { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 1: shape = new ShapeRect { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 2: shape = new ShapeEllipse { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;

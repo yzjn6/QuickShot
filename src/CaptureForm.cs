@@ -241,6 +241,9 @@ namespace QuickShot
                     return new ShapeEllipse { Start = pt, End = pt, Color = _color, StrokeWidth = _strokeWidth, Filled = _filled };
                 case ToolKind.Arrow:
                     return new ShapeArrow { Start = pt, End = pt, Color = _color, ArrowSize = _arrowSize, Filled = _filled };
+                case ToolKind.Magnify:
+                    return new ShapeMagnify { Start=pt,End=pt,Color=_color,StrokeWidth=_strokeWidth,Factor=magnification,
+                        IncludeLayers=lensLayers,Connector=connectLens };
                 case ToolKind.Spotlight:
                     return new ShapeSpotlight { Start=pt,End=pt,Color=_color,StrokeWidth=_strokeWidth };
                 case ToolKind.Highlight:
@@ -659,6 +662,10 @@ namespace QuickShot
             if(IsDragMode)
             {
                 if(_active!=null){
+                    var lens=_active as ShapeMagnify;
+                    if (lens!=null && (((ModifierKeys&Keys.Control)!=0 && _sel.Contains(pt)) ||
+                        (!lens.GetBounds().Contains(pt) && lens.SampleBox(_sel).Contains(pt))))
+                    { BeginDrag(lens,103,pt); return; }
                     if(AtTip(_active as ShapeNumber,pt)){BeginDrag(_active,102,pt);return;}
                     int handle=ShapeDragger.HitHandle(_active.GetFrame(),pt,IconFont.Scale);
                     if(handle!=ShapeDragger.None){BeginDrag(_active,handle,pt);return;}
@@ -790,6 +797,12 @@ namespace QuickShot
             {
                 if(pt==_dragStart && _beforeDrag==null)return;
                 if(_beforeDrag==null)_beforeDrag=_active.Snapshot();
+                if (_dragHandle==103)
+                {
+                    ((ShapeMagnify)_active).Source=pt;
+                    Invalidate();
+                    return;
+                }
                 if(_dragHandle==102){
                     ((ShapeNumber)_active).Target=new Point(Math.Max(_sel.Left,Math.Min(_sel.Right-1,pt.X)),Math.Max(_sel.Top,Math.Min(_sel.Bottom-1,pt.Y)));
                     Invalidate();return;
@@ -1384,8 +1397,8 @@ namespace QuickShot
 
             ToolKind[] kinds = Tools;
             Symbol[] icons = { Symbol.Move, Symbol.Rect, Symbol.Ellipse, Symbol.Arrow, Symbol.Number,
-                               Symbol.Pencil, Symbol.Text, Symbol.Mosaic, Symbol.Eraser, Symbol.Highlight, Symbol.Spotlight };
-            string[] names = new string[] { "拖动", "矩形", "椭圆", "箭头", "编号", "线条", "文字", "马赛克", "擦除", "荧光笔", "聚光灯" };
+                               Symbol.Pencil, Symbol.Text, Symbol.Mosaic, Symbol.Eraser, Symbol.Highlight, Symbol.Spotlight, Symbol.Magnify };
+            string[] names = new string[] { "拖动", "矩形", "椭圆", "箭头", "编号", "线条", "文字", "马赛克", "擦除", "荧光笔", "聚光灯", "局部放大 · 拖动模式下按 Ctrl 拖动取样点" };
 
             _toolBtns = new List<IconButton>();
             for (int i = 0; i < kinds.Length; i++)
@@ -1568,6 +1581,15 @@ namespace QuickShot
                         AddFillToggle(bar, "填充", Symbol.SolidEllipse);
                         break;
 
+                    case ToolKind.Magnify:
+                        var factor=new NumericUpDown { Minimum=2,Maximum=8,Value=magnification,Width=54 };
+                        factor.ValueChanged+=delegate { magnification=(int)factor.Value; ApplyStyleChange(); };
+                        _tip.SetToolTip(factor,"放大倍数");
+                        bar.Controls.Add(factor);
+                        AddFillToggle(bar,"显示连线",Symbol.Arrow,connectLens,delegate { connectLens=!connectLens; });
+                        AddFillToggle(bar,"包含前面的标注",Symbol.Copy,lensLayers,delegate { lensLayers=!lensLayers; });
+                        AddSlider(bar,16f,1f,_strokeWidth,delegate(float v) { _strokeWidth=(int)Math.Round(v); });
+                        break;
                     case ToolKind.Spotlight:
                         AddSlider(bar,16f,1f,_strokeWidth,delegate(float v) { _strokeWidth=(int)Math.Round(v); });
                         break;
@@ -1731,6 +1753,8 @@ namespace QuickShot
 
         void PaintLayers(Graphics g,bool preview)
         {
+            _ctx.Selection=_sel;
+            _ctx.Mask=mask;
             var drawing=preview?_drawing:null;
             bool spotlight=drawing is ShapeSpotlight;
             foreach (ShapeBase layer in _shapes)

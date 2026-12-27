@@ -49,6 +49,8 @@ namespace QuickShot
         internal static ShapeBase Translate(ShapeBase layer, Size offset)
         {
             var copy = layer.Snapshot();
+            var lens=copy as ShapeMagnify;
+            if (lens!=null && lens.Source.HasValue) lens.Source=lens.Source.Value+offset;
             var rect = copy as ShapeRect;
             if (rect != null) { rect.Start += offset; rect.End += offset; }
             var ellipse = copy as ShapeEllipse;

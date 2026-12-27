@@ -23,7 +23,7 @@ namespace QuickShot {
     choose(ToolKind.Mosaic);f._rectMode=false;
     draw(100,100);
     using(var result=f.RenderResult())if(result.GetPixel(100,100).R<180)return "fail:dot";
-    foreach(var tool in new[]{ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,ToolKind.Line,ToolKind.Number,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight,ToolKind.Spotlight,ToolKind.Text}){
+    foreach(var tool in new[]{ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,ToolKind.Line,ToolKind.Number,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight,ToolKind.Spotlight,ToolKind.Magnify,ToolKind.Text}){
      choose(tool);draw(210,180);
      if(tool==ToolKind.Text){if(f._textBox==null)return "fail:text";f._textBox.Text="sample";f.CommitText();}
      if(f._active!=null||f._shapes.Count!=2||!f.DrawingMode)return "fail:draw "+tool;
@@ -48,6 +48,26 @@ namespace QuickShot {
      Color pixel=result.GetPixel(350,100);
      if(pixel.R>25||pixel.G<90||result.GetPixel(100,100).R!=0)return "fail:resample";
     }
+    f.DisposeShapes();
+    var high=new ShapeHighlight { Color=Color.Yellow,BrushWidth=22 };
+    high.AddPoint(new Point(80,110)); high.AddPoint(new Point(160,110));
+    f._shapes.Add(high);
+    var lens=new ShapeMagnify { Start=new Point(320,90),End=new Point(440,190),Source=new Point(120,110),
+        Factor=3,Color=Color.Blue,Connector=false };
+    f._shapes.Add(lens);
+    f._shapes.Add(new ShapeSpotlight { Start=new Point(300,70),End=new Point(460,210),Color=Color.Red });
+    using(var combined=f.RenderResult()){
+     var c=combined.GetPixel(380,140);
+     if(c.R<240 || c.B<130 || c.B>190 || combined.GetPixel(10,10).R!=110)return "fail:combined effects";
+     using(var preview=new Bitmap(640,400))
+     using(var paint=Graphics.FromImage(preview)){
+      paint.DrawImageUnscaled(bmp,0,0);
+      f.PaintLayers(paint,true);
+      if(preview.GetPixel(380,140)!=c)return "fail:effects preview";
+     }
+    }
+    lens.IncludeLayers=false;
+    using(var plain=f.RenderResult())if(plain.GetPixel(380,140).B!=255)return "fail:layer toggle";
     return "ok";
    }
   }

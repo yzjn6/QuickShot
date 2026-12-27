@@ -19,13 +19,15 @@ namespace QuickShot
         Mosaic,
         Highlight,
         Spotlight,
+        Magnify,
         Eraser
     }
 
     internal sealed class PaintContext
     {
         internal Bitmap Screen;
-        internal Rectangle Vs;
+        internal Rectangle Vs, Selection;
+        internal GraphicsPath Mask;
         internal float Scale;
         internal List<ShapeBase> Shapes;
     }

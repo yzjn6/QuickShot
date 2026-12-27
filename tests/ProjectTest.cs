@@ -20,7 +20,10 @@ namespace QuickShot
                 new ShapeText { Text="中文\n第二行", Position=a, Bold=true, Italic=true },
                 new ShapeMosaic { RectStart=a, RectEnd=b },
                 new ShapeEraser { RectStart=b, RectEnd=a },
-                line
+                line,
+                new ShapeHighlight { BrushWidth=20, Color=Color.Yellow },
+                new ShapeSpotlight { Start=a,End=b },
+                new ShapeMagnify { Start=a,End=b,Source=b,Factor=5,IncludeLayers=false }
             };
             try
             {
@@ -31,12 +34,14 @@ namespace QuickShot
                     ProjectFile.Write(path, doc, true);
                     using (var loaded = ProjectFile.Read(path))
                     {
-                        if (loaded.Area != doc.Area || loaded.Layers.Count != 8) return 1;
-                        for (int i=0; i<8; i++)
+                        if (loaded.Area != doc.Area || loaded.Layers.Count != shapes.Length) return 1;
+                        for (int i=0; i<shapes.Length; i++)
                             if (loaded.Layers[i].Id != shapes[i].Id || loaded.Layers[i].GetType() != shapes[i].GetType()) return 2;
                         if (((ShapeNumber)loaded.Layers[3]).Target != a || ((ShapeText)loaded.Layers[4]).Text != "中文\n第二行"
                             || !((ShapeText)loaded.Layers[4]).Italic || ((ShapeLine)loaded.Layers[7]).Points[1] != b
                             || ((ShapeMosaic)loaded.Layers[5]).RectEnd != b) return 3;
+                        var lens=(ShapeMagnify)loaded.Layers[10];
+                        if (lens.Source!=b || lens.Factor!=5 || lens.IncludeLayers) return 7;
                         if (loaded.Original.GetPixel(10,15).ToArgb()!=Color.Blue.ToArgb()) return 4;
                     }
                     ProjectFile.Write(path, doc, false);
@@ -45,7 +50,7 @@ namespace QuickShot
                     using (var file = File.OpenWrite(path)) file.SetLength(24);
                     try { using (var damaged = ProjectFile.Read(path)) return 6; }
                     catch (IOException) { }
-                    Console.WriteLine("project: 8 layer types, negative origin, original, flat export, truncation ok");
+                    Console.WriteLine("project: 11 layer types, negative origin, original, flat export, truncation ok");
                 }
             }
             finally { File.Delete(path); }
