@@ -17,6 +17,7 @@ namespace QuickShot
         Line,
         Text,
         Mosaic,
+        Highlight,
         Eraser
     }
 

@@ -23,10 +23,14 @@ namespace QuickShot {
     choose(ToolKind.Mosaic);f._rectMode=false;
     draw(100,100);
     using(var result=f.RenderResult())if(result.GetPixel(100,100).R<180)return "fail:dot";
-    foreach(var tool in new[]{ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,ToolKind.Line,ToolKind.Number,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Text}){
+    foreach(var tool in new[]{ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,ToolKind.Line,ToolKind.Number,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight,ToolKind.Text}){
      choose(tool);draw(210,180);
      if(tool==ToolKind.Text){if(f._textBox==null)return "fail:text";f._textBox.Text="sample";f.CommitText();}
      if(f._active!=null||f._shapes.Count!=2||!f.DrawingMode)return "fail:draw "+tool;
+     if(tool==ToolKind.Highlight)using(var highlighted=f.RenderResult()){
+      var c=highlighted.GetPixel(155,140);
+      if(c.B>=250||c.B<100||c.R<230)return "fail:highlight alpha";
+     }
      f.Undo();if(f._shapes.Count!=1||!f.DrawingMode)return "fail:undo "+tool;
      f.Redo();if(f._active!=null||f._pointerTool!=tool)return "fail:redo "+tool;
      f.Undo();

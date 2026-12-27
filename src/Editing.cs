@@ -90,7 +90,7 @@ namespace QuickShot
         void Redo(){ Replay(true); }
 
         static readonly ToolKind[] Tools={ToolKind.Drag,ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,
-            ToolKind.Number,ToolKind.Line,ToolKind.Text,ToolKind.Mosaic,ToolKind.Eraser};
+            ToolKind.Number,ToolKind.Line,ToolKind.Text,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight};
         readonly Dictionary<ToolKind,string> _settings=new Dictionary<ToolKind,string>();
         string _folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuickShot");
         void LoadTools()
@@ -108,6 +108,7 @@ namespace QuickShot
                 case ToolKind.Number:return (int)Math.Round(_numberRadius);
                 case ToolKind.Arrow:return _arrowSize;
                 case ToolKind.Text:return _fontSize;
+                case ToolKind.Highlight:
                 case ToolKind.Line:return _brushWidth;
                 case ToolKind.Mosaic:return _mosaicBrush;
                 case ToolKind.Eraser:return _eraseWidth;
@@ -119,6 +120,7 @@ namespace QuickShot
             _color=Palette[0]; _filled=_tool==ToolKind.Arrow||_tool==ToolKind.Number;
             _bold=_italic=_semiTransparent=_rectMode=false; _objectErase=false; _eraseWidth=18;
             _numberRadius=16; _strokeWidth=_brushWidth=3; _arrowSize=18; _fontSize=26; _mosaicBrush=32;
+            if (_tool==ToolKind.Highlight) { _brushWidth=20; _color=Color.FromArgb(255,218,0); }
             string raw;
             if (!_settings.TryGetValue(_tool,out raw))return;
             string[] p=raw.Split(',');
@@ -160,6 +162,7 @@ namespace QuickShot
             if(e!=null){_strokeWidth=e.StrokeWidth;_filled=e.Filled;}
             if(a!=null){_arrowSize=a.ArrowSize;_filled=a.Filled;}
             if(n!=null){_filled=n.Filled;_numberRadius=n.Radius;}
+            if(s is ShapeHighlight)_brushWidth=((ShapeHighlight)s).BrushWidth;
             if(l!=null){_brushWidth=l.BrushWidth;_semiTransparent=l.SemiTransparent;}
             if(t!=null){_fontSize=Math.Max(16,Math.Min(66,(int)t.FontSize));_bold=t.Bold;_italic=t.Italic;}
             if(m!=null){_rectMode=m.RectMode;_mosaicBrush=m.BrushWidth;}
@@ -188,6 +191,7 @@ namespace QuickShot
             if(e!=null){e.StrokeWidth=_strokeWidth;e.Filled=_filled;}
             if(a!=null){a.ArrowSize=_arrowSize;a.Filled=_filled;}
             if(n!=null)n.Filled=_filled;
+            if(s is ShapeHighlight)((ShapeHighlight)s).BrushWidth=_brushWidth;
             if(l!=null){l.BrushWidth=_brushWidth;l.SemiTransparent=_semiTransparent;}
             if(t!=null){t.FontSize=_fontSize;t.Bold=_bold;t.Italic=_italic;}
             if(s is ShapeEraser && !_rectMode)((ShapeEraser)s).BrushWidth=_eraseWidth;

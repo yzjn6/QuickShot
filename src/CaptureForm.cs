@@ -241,6 +241,8 @@ namespace QuickShot
                     return new ShapeEllipse { Start = pt, End = pt, Color = _color, StrokeWidth = _strokeWidth, Filled = _filled };
                 case ToolKind.Arrow:
                     return new ShapeArrow { Start = pt, End = pt, Color = _color, ArrowSize = _arrowSize, Filled = _filled };
+                case ToolKind.Highlight:
+                    return NewBrush(new ShapeHighlight { Color=_color, BrushWidth=_brushWidth },pt);
                 case ToolKind.Number:
                     return new ShapeNumber { Center = pt, Target=pt, Radius = _numberRadius, Value = NextNumber(), Color = _color, Filled = _filled };
                 case ToolKind.Line:
@@ -1384,8 +1386,8 @@ namespace QuickShot
 
             ToolKind[] kinds = Tools;
             Symbol[] icons = { Symbol.Move, Symbol.Rect, Symbol.Ellipse, Symbol.Arrow, Symbol.Number,
-                               Symbol.Pencil, Symbol.Text, Symbol.Mosaic, Symbol.Eraser };
-            string[] names = new string[] { "拖动", "矩形", "椭圆", "箭头", "编号", "线条", "文字", "马赛克", "擦除" };
+                               Symbol.Pencil, Symbol.Text, Symbol.Mosaic, Symbol.Eraser, Symbol.Highlight };
+            string[] names = new string[] { "拖动", "矩形", "椭圆", "箭头", "编号", "线条", "文字", "马赛克", "擦除", "荧光笔" };
 
             _toolBtns = new List<IconButton>();
             for (int i = 0; i < kinds.Length; i++)
@@ -1568,6 +1570,9 @@ namespace QuickShot
                         AddFillToggle(bar, "填充", Symbol.SolidEllipse);
                         break;
 
+                    case ToolKind.Highlight:
+                        AddSlider(bar,60f,2f,_brushWidth,delegate(float v) { _brushWidth=(int)Math.Round(v); });
+                        break;
                     case ToolKind.Line:
                         AddFillToggle(bar, "半透明", Symbol.Opacity, _semiTransparent, delegate { _semiTransparent = !_semiTransparent; });
                         AddSlider(bar, 60f, 1f, _brushWidth, delegate (float v) { _brushWidth = (int)Math.Round(v); });

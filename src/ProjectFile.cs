@@ -162,6 +162,7 @@ namespace QuickShot
                 var x = b as ShapeEraser;
                 if (m != null) { w.Write(6); w.Write(m.RectMode); PointTo(w,m.RectStart); PointTo(w,m.RectEnd); }
                 else if (x != null) { w.Write(7); w.Write(x.RectMode); PointTo(w,x.RectStart); PointTo(w,x.RectEnd); }
+                else if (b is ShapeHighlight) w.Write(9);
                 else { w.Write(8); w.Write(((ShapeLine)b).SemiTransparent); }
                 w.Write(b.BrushWidth); w.Write(b.Points.Count);
                 foreach (Point point in b.Points) PointTo(w,point);
@@ -193,6 +194,7 @@ namespace QuickShot
                     break;
                 case 6: shape = new ShapeMosaic { RectMode=r.ReadBoolean(), RectStart=ReadPoint(r), RectEnd=ReadPoint(r) }; break;
                 case 7: shape = new ShapeEraser { RectMode=r.ReadBoolean(), RectStart=ReadPoint(r), RectEnd=ReadPoint(r) }; break;
+                case 9: shape = new ShapeHighlight(); break;
                 case 8: shape = new ShapeLine { SemiTransparent=r.ReadBoolean() }; break;
                 default: throw new InvalidDataException();
             }

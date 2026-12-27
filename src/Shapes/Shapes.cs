@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -334,6 +334,23 @@ namespace QuickShot
             Position = new Point(
                 to.Width >= 0 ? to.Left : to.Right,
                 to.Height >= 0 ? to.Top : to.Bottom);
+        }
+    }
+
+    internal sealed class ShapeHighlight : ShapeBrushBase
+    {
+        internal override void Paint(Graphics g, PaintContext ctx)
+        {
+            if (Points.Count==0) return;
+            float width=Math.Max(1f,BrushWidth*ctx.Scale);
+            using (var pen=new Pen(Color.FromArgb(98,Color),width))
+            using (var path=MakePath())
+            {
+                pen.StartCap=pen.EndCap=LineCap.Square;
+                pen.LineJoin=LineJoin.Round;
+                if (Points.Count==1) { using (var brush=pen.Brush) g.FillRectangle(brush,Points[0].X-width/2,Points[0].Y-width/2,width,width); }
+                else g.DrawPath(pen,path);
+            }
         }
     }
 
