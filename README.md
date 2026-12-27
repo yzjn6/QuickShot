@@ -1,6 +1,12 @@
 # QuickShot
 
-小而快的 Windows 截图标注工具：托盘常驻、框选标注、回车进剪贴板。
+Windows 截图标注工具。托盘常驻，框选标注，回车复制。当前为开发预览，详见 [已知差距](KNOWN-LIMITATIONS.md)。
+
+## 安装与便携
+
+- 安装版使用 Windows x64 MSI，为当前用户安装到 %LOCALAPPDATA%\Programs\QuickShot，从开始菜单启动。设置与历史位于 %LOCALAPPDATA%\QuickShot。升级和卸载前先从托盘退出。卸载保留用户数据及自行安装的可选工具。
+- 便携 ZIP 需完整解压到可写目录，保留 QuickShot.portable 标记。配置、历史、贴图恢复、草稿和日志在同目录 Data 下，默认快速保存到 Data\Pictures。显式指定的输出位置可位于其他目录。移动便携目录后请核对手选的绝对路径。
+- 遇到启动问题先检查 .NET Framework 4.8 和目录写入权限。配置恢复记录在数据目录 settings-recovery.log，最近未处理异常摘要在 Logs\last-error.log。缺少 OCR 语言包时通过系统语言设置添加。浏览 [依赖清单](DEPENDENCIES.md) 查看可选编码器。
 
 | 指标 | 数值 |
 |---|---|
