@@ -82,6 +82,7 @@ namespace QuickShot
             using (var editor = CaptureForm.EditDocument(Document, monitor, delegate(PinDocument next) {
                 var old = Document;
                 next.Id = old.Id;
+                next.Group = old.Group;
                 next.Sensitive = old.Sensitive;
                 Document = next;
                 old.Dispose();

@@ -24,7 +24,7 @@ namespace QuickShot
             [DataMember] internal int X, Y;
             [DataMember] internal double Zoom, Opacity;
             [DataMember] internal bool Top, Locked, Visible, Transparent;
-            [DataMember] internal string Monitor;
+            [DataMember] internal string Monitor, Group;
         }
 
         internal Func<bool> IsSensitive;
@@ -51,6 +51,7 @@ namespace QuickShot
                         throw new InvalidDataException();
                     var doc = ProjectFile.Read(SourceFile(item.Source));
                     doc.Id = item.Id;
+                    if (!string.IsNullOrWhiteSpace(item.Group)) doc.Group=item.Group;
                     Open(doc, null, item);
                 }
                 catch { failed++; }
@@ -72,7 +73,7 @@ namespace QuickShot
                     foreach (var window in windows)
                     {
                         if (window.Document.Sensitive) continue;
-                        var item = new Placement { Id=window.Document.Id, Source=Guid.NewGuid(), X=window.Left, Y=window.Top,
+                        var item = new Placement { Group=window.Document.Group, Id=window.Document.Id, Source=Guid.NewGuid(), X=window.Left, Y=window.Top,
                             Zoom=window.Zoom, Opacity=window.Opacity, Top=window.Pinned, Locked=window.Locked,
                             Visible=window.Visible, Transparent=window.PassThrough, Monitor=Screen.FromRectangle(window.Bounds).DeviceName };
                         ProjectFile.Write(SourceFile(item.Source), window.Document, true);

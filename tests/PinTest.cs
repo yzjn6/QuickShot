@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 using System.IO;
@@ -132,6 +132,7 @@ namespace QuickShot
                 workspace.LoadSession(folder);
                 if (workspace.RestoreEnabled) return 22;
                 var doc = new PinDocument(new Bitmap(120,80),new Rectangle(30,30,120,80),null,null);
+                doc.Group="项目 A";
                 id = doc.Id;
                 workspace.Add(doc);
                 var pin = (PinWindow)Application.OpenForms[0];
@@ -146,13 +147,40 @@ namespace QuickShot
             {
                 if (workspace.LoadSession(folder) != 0 || workspace.Count != 1) return 23;
                 var pin = (PinWindow)Application.OpenForms[0];
-                if (pin.Document.Id != id || pin.Zoom != 2 || !pin.Locked || !pin.PassThrough) return 24;
+                if (pin.Document.Group!="项目 A" || pin.Document.Id != id || pin.Zoom != 2 || !pin.Locked || !pin.PassThrough) return 24;
                 workspace.SetRestore(false);
             }
             using (var workspace = new PinWorkspace())
             {
                 workspace.LoadSession(folder);
                 if (workspace.Count != 0 || workspace.RestoreEnabled) return 25;
+            }
+            using (var workspace=new PinWorkspace())
+            {
+                var group=new System.Collections.Generic.List<PinWindow>();
+                var other=new System.Collections.Generic.List<PinWindow>();
+                for (int i=0;i<20;i++)
+                {
+                    var doc=new PinDocument(new Bitmap(90,60),new Rectangle(50+i*12,50+i*9,90,60),null,null);
+                    doc.Group=i%2==0?"A":"B";
+                    workspace.Add(doc);
+                    var pin=(PinWindow)Application.OpenForms[Application.OpenForms.Count-1];
+                    (doc.Group=="A"?group:other).Add(pin);
+                }
+                var before=other.ConvertAll(w=>w.Bounds);
+                workspace.Arrange(group,PinWorkspace.Arrangement.Grid);
+                for (int i=0;i<group.Count;i++)
+                    for (int j=0;j<i;j++) if (group[i].Bounds.IntersectsWith(group[j].Bounds)) return 26;
+                group[0].Locked=true;
+                if (workspace.Arrange(group,PinWorkspace.Arrangement.Left).Count!=1) return 27;
+                if (group.Exists(w=>!w.Locked && w.Left!=group[1].Left)) return 28;
+                workspace.Arrange(group,PinWorkspace.Arrangement.Hide);
+                if (group.Exists(w=>w.Visible)) return 29;
+                workspace.Arrange(group,PinWorkspace.Arrangement.Show);
+                if (group.Exists(w=>!w.Visible)) return 30;
+                for (int i=0;i<other.Count;i++)
+                    if (!other[i].Visible || other[i].Bounds!=before[i]) return 31;
+                Console.WriteLine("20 pins: grid, lock, align, group visibility and isolation ok");
             }
             Console.WriteLine("pin crop/layers/zoom/lifetime/session/privacy ok");
             return 0;

@@ -10,6 +10,7 @@ namespace QuickShot
     {
         internal Guid Id = Guid.NewGuid();
         internal bool Sensitive;
+        internal string Group="默认";
         internal readonly Bitmap Image;
         internal readonly Bitmap Original;
         internal readonly Rectangle Area;
@@ -84,6 +85,7 @@ namespace QuickShot
             try
             {
                 EnableDrop(window);
+                window.ContextMenuStrip.Items.Insert(0,new ToolStripMenuItem("管理与分组…",null,delegate { Manage(window); }));
                 if (previous != null) previous.Apply(window);
                 if (placement != null) Position(window, placement);
                 if (placement == null || placement.Visible) window.Show();
