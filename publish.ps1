@@ -34,10 +34,10 @@ try {
     foreach($name in 'QuickShot.exe','QuickShot.exe.config'){
         Copy-Item -LiteralPath (Join-Path "$temp/bin" $name) -Destination $stage
     }
-    $docs='README.md','CHANGELOG.md','TEST-REPORT.md','KNOWN-LIMITATIONS.md','DEPENDENCIES.md','LICENSE','COPYING','install-recording.ps1','install-formula.ps1'
+    $docs='README.md','CHANGELOG.md','TEST-REPORT.md','KNOWN-LIMITATIONS.md','DEPENDENCIES.md','LICENSE','COPYING','install-recording.ps1','install-formula.ps1','install-ocr.ps1'
     Copy-Item -LiteralPath $docs -Destination $stage
     New-Item -ItemType Directory -Path "$stage/tools" | Out-Null
-    Copy-Item -LiteralPath tools/formula.py,tools/formula-requirements.txt -Destination "$stage/tools"
+    Copy-Item -LiteralPath tools/formula.py,tools/formula-requirements.txt,tools/text-ocr.py -Destination "$stage/tools"
     Copy-Item -LiteralPath third-party -Destination $stage -Recurse
     $prefix="QuickShot-$Version"
     $msi="$prefix-x64.msi"

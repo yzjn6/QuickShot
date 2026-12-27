@@ -69,6 +69,7 @@ namespace QuickShot
             Shown += delegate {
                 try
                 {
+                    if (ScreenOcr.Available) language.Items.Add(ScreenOcr.Auto);
                     foreach (var tag in LocalOcr.Languages()) language.Items.Add(tag);
                     if (language.Items.Count == 0) { status.Text="请在 Windows 语言设置中安装文字识别包。"; run.Enabled=false; return; }
                     language.SelectedIndex=0;
@@ -122,7 +123,7 @@ namespace QuickShot
             try
             {
                 using (var input = (Bitmap)image.Clone())
-                    lines = await Task.Run(delegate { return LocalOcr.Read(input,tag,token); });
+                    lines = await Task.Run(delegate { return ScreenOcr.Read(input,tag,token); });
                 token.ThrowIfCancellationRequested();
                 output.Lines = lines.ConvertAll(line => line.Text).ToArray();
                 preview.Invalidate();

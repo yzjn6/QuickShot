@@ -79,7 +79,7 @@ namespace QuickShot
 
     internal sealed partial class CaptureForm
     {
-        ImageText imageText;
+        ImageText imageText, pendingText;
         Rectangle scannedArea;
         CancellationTokenSource scan;
         int textStart=-1, textEnd;
@@ -91,6 +91,7 @@ namespace QuickShot
             draggingText=false;
             if (textStart<0) return;
             textStart=-1;
+            if (pendingText!=null) { imageText=pendingText; pendingText=null; }
             if (textAction!=null && !textAction.IsDisposed) textAction.Text=_returnPng?"插入":"复制";
             Invalidate();
         }
@@ -135,12 +136,29 @@ namespace QuickShot
                     {
                         try
                         {
-                            var languages=LocalOcr.Languages();
-                            if (languages.Count==0) return;
-                            var map=new ImageText(LocalOcr.Read(bmp,languages[0],token));
+                            if (ScreenOcr.Available && Math.Max(bmp.Width,bmp.Height)<=3000)
+                            {
+                                try
+                                {
+                                    var tags=LocalOcr.Languages();
+                                    if (tags.Count>0)
+                                    {
+                                        var fast=new ImageText(LocalOcr.Read(bmp,tags[0],token));
+                                        BeginInvoke(new Action(delegate {
+                                            if (scan==job && _sel==scannedArea && !IsDisposed) imageText=fast;
+                                        }));
+                                    }
+                                }
+                                catch (Exception) { token.ThrowIfCancellationRequested(); }
+                            }
+                            var map=new ImageText(ScreenOcr.Read(bmp,ScreenOcr.Auto,token));
                             if (!token.IsCancellationRequested)
                                 BeginInvoke(new Action(delegate {
-                                    if (scan==job && _sel==scannedArea && !IsDisposed) imageText=map;
+                                    if (scan==job && _sel==scannedArea && !IsDisposed)
+                                    {
+                                        if (textStart<0) imageText=map;
+                                        else pendingText=map;
+                                    }
                                 }));
                         }
                         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }

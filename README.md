@@ -200,3 +200,8 @@ build.ps1          编译脚本
 - 仅框选一条清晰公式，打开文字识别后点击“识别公式”。对照左侧原图和右侧预览，修改下方 LaTeX，按 Ctrl+Enter 重新排版。常驻截图入口可直接将预览贴到桌面。公式贴图保留可复制的原文，默认不写入启动恢复会话。
 - 托盘“贴图”中的“LaTeX 贴图”可直接输入公式。支持 MathText 语法子集。矩阵、宏包和多行环境可能无法显示，识别结果仍可手动修改和复制。不会运行外部 TeX 命令。
 - 离线安装需准备包含 models 和 wheels 两个子目录的本地目录。models 放入 install-formula.ps1 列出的四个文件，wheels 放入符合 tools/formula-requirements.txt 摘要的全部轮子。运行 ./install-formula.ps1 -OfflineFolder D:\QuickShotFormula。详细准备步骤见源码 BUILD.md。
+
+### 原图拖选文字
+
+矩形框选完成后，鼠标移至文字，拖选后按 Ctrl+C。按 Alt 从文字上拖动选区。带标注时请用 Shift+C 识别合成图。
+Windows 文字识别可先给出结果。运行 install-ocr.ps1（需要 Python 3.11 和网络安装依赖与模型）后，程序默认用本机 RapidOCR / PP-OCRv6 更新中英文结果。拖选过程中不会替换文字。长边超过 3000 像素或组件不可用时使用 Windows OCR。安装后运行 tests/small-text.ps1 可测小字。安装包不内置 Python 和模型。
