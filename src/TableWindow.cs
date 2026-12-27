@@ -17,7 +17,7 @@ namespace QuickShot
             BackColor=Color.FromArgb(38,40,44) };
         readonly FlowLayoutPanel actions=new FlowLayoutPanel { Dock=DockStyle.Top,AutoSize=true,Padding=new Padding(4) };
         readonly Label status=new Label { Dock=DockStyle.Bottom,Height=26,TextAlign=ContentAlignment.MiddleLeft };
-        readonly TableLayout table;
+        TableLayout table;
 
         internal TableWindow(Bitmap image,TableLayout layout)
         {
@@ -36,6 +36,22 @@ namespace QuickShot
             Controls.Add(actions);
             Controls.Add(status);
             Grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
+            Populate();
+            Grid.CurrentCellChanged+=delegate { preview.Invalidate(); };
+            Button("合并选区",Merge);
+            Button("取消合并",Unmerge);
+            Button("拆行",delegate { ChangeAxis(false,true); });
+            Button("拆列",delegate { ChangeAxis(true,true); });
+            Button("并入上行",delegate { ChangeAxis(false,false); });
+            Button("并入左列",delegate { ChangeAxis(true,false); });
+            Button("导出 XLSX",delegate { Save("Excel 工作簿|*.xlsx",Xlsx); });
+            Button("导出 CSV",delegate { Save("CSV 文件|*.csv",Csv); });
+            RefreshSpans();
+        }
+
+        void Populate()
+        {
+            Grid.Columns.Clear();
             for(int i=0;i<table.Columns;i++)
             {
                 int n=Grid.Columns.Add("c"+i,Column(i));
@@ -47,12 +63,6 @@ namespace QuickShot
                 Grid.Rows[r].HeaderCell.Value=(r+1).ToString();
                 for(int c=0;c<table.Columns;c++)Grid[c,r].Value=table.Values[r,c];
             }
-            Grid.CurrentCellChanged+=delegate { preview.Invalidate(); };
-            Button("合并选区",Merge);
-            Button("取消合并",Unmerge);
-            Button("导出 XLSX",delegate { Save("Excel 工作簿|*.xlsx",Xlsx); });
-            Button("导出 CSV",delegate { Save("CSV 文件|*.csv",Csv); });
-            RefreshSpans();
         }
 
         void Button(string label,Action click)

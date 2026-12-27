@@ -63,6 +63,20 @@ namespace QuickShot
                     Word("金额",420,45),Word("项目",40,42),Word("007",420,155),Word("测试",40,155) });
                 if(plain.Ruled || plain.Rows!=2 || plain.Columns!=2 || plain.Values[1,1]!="007" ||
                     plain.Values[0,0]!="项目")return 4;
+                using(var editor=new TableWindow(image,plain))
+                {
+                    editor.Show();
+                    editor.Grid.CurrentCell=editor.Grid[0,0];
+                    editor.ChangeAxis(true,true);
+                    if(editor.Grid.ColumnCount!=3 || (string)editor.Grid[2,1].Value!="007")return 9;
+                    editor.Grid[1,0].Value="详情";
+                    editor.ChangeAxis(true,false);
+                    if((string)editor.Grid[0,0].Value!="项目"+Environment.NewLine+"详情")return 10;
+                    editor.ChangeAxis(false,true);
+                    editor.ChangeAxis(false,false);
+                    if(editor.Grid.RowCount!=2 || (string)editor.Grid[1,1].Value!="007")return 11;
+                    Console.WriteLine("row and column correction retained edited content");
+                }
                 Console.WriteLine("local OCR, horizontal and vertical merges, borderless reading order ok");
             }
             return 0;

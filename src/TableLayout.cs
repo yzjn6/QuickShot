@@ -16,7 +16,7 @@ namespace QuickShot
         internal int Rows { get { return Y.Count-1; } }
         internal int Columns { get { return X.Count-1; } }
 
-        TableLayout(List<int> x,List<int> y)
+        internal TableLayout(List<int> x,List<int> y)
         {
             X=x; Y=y;
             if(Columns<1 || Rows<1 || Columns>256 || Rows>5000 || Columns*Rows>100000)
