@@ -7,7 +7,7 @@ namespace QuickShot
 {
     internal sealed partial class PinWorkspace
     {
-        const string Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff";
+        const string Filter = "图片|*.png;*.apng;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff";
 
         internal void ImportClipboard()
         {
@@ -76,7 +76,7 @@ namespace QuickShot
                 if (string.IsNullOrEmpty(file) || file.Length < 3 || file[1] != ':' || file[2] != '\\') continue;
                 switch (cards ? "" : Path.GetExtension(file).ToLowerInvariant())
                 {
-                    case ".jpg": case ".jpeg": case ".bmp": case ".png":
+                    case ".jpg": case ".jpeg": case ".bmp": case ".png": case ".apng":
                     case ".tif": case ".tiff": case ".gif": break;
                     default:
                         var info=new FileInfo(file);
@@ -88,14 +88,28 @@ namespace QuickShot
                         continue;
                 }
                 using (var input = File.OpenRead(file))
-                using (var image = Image.FromStream(input, false, true))
                 {
-                    if ((long)image.Width * image.Height > 64000000)
-                        throw new InvalidDataException("图片超过 6400 万像素，请先缩小图片。");
-                    var animation=PinAnimation.Gif(image);
-                    if(animation==null)Place(new Bitmap(image));
-                    else Place(animation.Current,null,null,animation);
-                    opened++;
+                    if(input.Length>=8 && input.ReadByte()==137)
+                    {
+                        input.Position=0;
+                        var png=AnimatedPng.Read(input);
+                        if(png!=null)
+                        {
+                            Place(png.Current,null,null,png);
+                            opened++;
+                            continue;
+                        }
+                    }
+                    input.Position=0;
+                    using (var image = Image.FromStream(input, false, true))
+                    {
+                        if ((long)image.Width * image.Height > 64000000)
+                            throw new InvalidDataException("图片超过 6400 万像素，请先缩小图片。");
+                        var animation=PinAnimation.Gif(image);
+                        if(animation==null)Place(new Bitmap(image));
+                        else Place(animation.Current,null,null,animation);
+                        opened++;
+                    }
                 }
             }
             return opened != 0;

@@ -48,6 +48,20 @@ namespace QuickShot
         static int Main()
         {
             Test(".gif","R0lGODlhDAAIAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADAAAACwAAAAADAAIAAAIEgABCBxIsKDBgwgTKlzIsGHBgAAh+QQBGAABACwAAAAADAAIAIEAAP8AAAAAAAAAAAAIEgABCBxIsKDBgwgTKlzIsGHBgAA7");
+            Test(".png","iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAAMAAAACAAAAAAAAAAAAAMAGQAAf4b5yQAAABpJREFUeJxj/M/A8J+BBMBEimIQGNXAQAQAABXqAg7L4QBkAAAAGmZjVEwAAAABAAAADAAAAAgAAAAAAAAAAAAGABkAACwVnG0AAAAeZmRBVAAAAAJ4nGNkYPj/n4EEwESKYhAY1cBABAAAE+wCDhTU6GkAAAAASUVORK5CYII=");
+            var patch=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAACGFjVEwAAAADAAAAAM7tusAAAAAaZmNUTAAAAAAAAAAMAAAACAAAAAAAAAAAAAIAGQAAQubQeQAAABpJREFUeJxj/M/A8J+BBMBEimIQGNXAQAQAABXqAg7L4QBkAAAAGmZjVEwAAAABAAAABAAAAAQAAAABAAAAAQACABkCAbcJCKwAAAAZZmRBVAAAAAJ4nGNkYPj/nwEJMCFziBMAAIHTAgZKj/BgAAAAGmZjVEwAAAADAAAAAwAAAAMAAAAGAAAAAQACABkAAZCtKBUAAAAYZmRBVAAAAAR4nGNk+M/wnwEKmGAMDA4ASFQCBJm+swAAAAAASUVORK5CYII=");
+            using(var stream=new MemoryStream(patch))
+            using(var clip=AnimatedPng.Read(stream))
+            {
+                clip.Step(1);
+                if(clip.Current.GetPixel(2,2).B!=255 || clip.Current.GetPixel(7,2).R!=255)return 2;
+                clip.Step(1);
+                if(clip.Current.GetPixel(2,2).R!=255 || clip.Current.GetPixel(7,2).G!=255)return 3;
+            }
+            patch[100]^=1;
+            try { using(var stream=new MemoryStream(patch))AnimatedPng.Read(stream); return 4; }
+            catch(InvalidDataException) {}
+            Console.WriteLine("APNG patch, previous disposal and checksum ok");
             try { PinAnimation.CheckSize(1920,1080,100); return 1; }
             catch(InvalidDataException) {}
             return 0;
