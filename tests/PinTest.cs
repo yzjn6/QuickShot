@@ -110,6 +110,13 @@ namespace QuickShot
                     workspace.Import(new DataObject(DataFormats.Bitmap, source));
                 }
                 if (workspace.Count != 2 || ((PinWindow)Application.OpenForms[1]).Document.Image.Width != 84) return 6;
+                var first = (PinWindow)Application.OpenForms[0];
+                var second = (PinWindow)Application.OpenForms[1];
+                first.Hide();
+                Action restore = workspace.HideForCapture();
+                if (first.Visible || second.Visible) return 20;
+                restore();
+                if (first.Visible || !second.Visible) return 21;
                 try { workspace.Import(new DataObject(DataFormats.Text, "https://example.invalid/a.png")); return 7; }
                 catch (InvalidDataException) { }
             }

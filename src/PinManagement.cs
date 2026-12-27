@@ -84,6 +84,17 @@ namespace QuickShot
             UpdateMenu();
         }
 
+        internal Action HideForCapture()
+        {
+            var visible = windows.FindAll(window => window.Visible);
+            foreach (var window in visible) window.Hide();
+            return delegate {
+                foreach (var window in visible)
+                    if (!window.IsDisposed && !disposing) window.Show();
+                UpdateMenu();
+            };
+        }
+
         internal void DisablePassThrough()
         {
             foreach (var window in windows) window.PassThrough = false;

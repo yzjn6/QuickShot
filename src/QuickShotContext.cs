@@ -22,6 +22,7 @@ namespace QuickShot
         readonly HistoryStore history;
         HistoryWindow historyWindow;
         Form settings;
+        bool includePins;
         readonly PinWorkspace pins = new PinWorkspace();
         CaptureForm active;
 
@@ -81,6 +82,16 @@ namespace QuickShot
             menu.Items.Add(sensitive);
             pins.AttachSources(menu);
             pins.AttachManagement(menu);
+            string captureOption = Path.Combine(folder, "include-pins.json");
+            try { includePins = File.Exists(captureOption) && JsonFile.Read<bool>(captureOption); }
+            catch { includePins = false; }
+            var include = new ToolStripMenuItem("截图包含贴图") { Checked = includePins };
+            include.Click += delegate {
+                Directory.CreateDirectory(folder);
+                JsonFile.Write(captureOption, !includePins);
+                include.Checked = includePins = !includePins;
+            };
+            menu.Items.Add(include);
             key = new CaptureKey(folder, Capture);
             menu.Items.Add("设置", null, delegate {
                 if (settings == null || settings.IsDisposed) settings = key.Settings();
@@ -152,6 +163,7 @@ namespace QuickShot
             if (stopping) return;
             if (countdown != null) countdown.Close();
             if (active != null) { active.Activate(); return; }
+            Action restore = includePins ? null : pins.HideForCapture();
             try
             {
                 DwmFlush();
@@ -159,7 +171,10 @@ namespace QuickShot
                 active.Pin = pins.Add;
                 active.History = history;
                 active.HistoryFailed = delegate { tray.ShowBalloonTip(3000, "截图操作已完成", "无法写入历史记录。", ToolTipIcon.Warning); };
-                active.FormClosed += delegate { active = null; };
+                active.FormClosed += delegate {
+                    active = null;
+                    if (!stopping && restore != null) restore();
+                };
                 if (!area.IsEmpty) active.SelectRegion(area);
                 active.Show();
             }
@@ -167,6 +182,7 @@ namespace QuickShot
             {
                 if (active != null) active.Dispose();
                 active = null;
+                if (restore != null) restore();
                 tray.ShowBalloonTip(3000, "无法截图", ex.Message, ToolTipIcon.Warning);
             }
         }
