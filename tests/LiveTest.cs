@@ -20,6 +20,17 @@ namespace QuickShot
             job.GetAwaiter().GetResult();
         }
 
+        static void Wait(Func<bool> condition)
+        {
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            while(!condition())
+            {
+                if(clock.ElapsedMilliseconds>5000)throw new Exception("live preview timeout");
+                Application.DoEvents();
+                System.Threading.Thread.Sleep(10);
+            }
+        }
+
         [STAThread]
         static int Main()
         {
@@ -44,7 +55,35 @@ namespace QuickShot
                 form.WindowState=FormWindowState.Normal;
                 form.Width+=40;
                 if(source.Status()!="来源尺寸变化")return 2;
-                form.Close();
+                form.Width-=40;
+                cover.Hide();
+                PinDocument snapshot=null;
+                var area=new Rectangle(120,130,90,70);
+                using(var pin=new LivePinWindow(source,area,d=>snapshot=d))
+                using(var auto=new LivePinWindow(source,area,delegate {}))
+                {
+                    pin.Show();
+                    var view=(PictureBox)pin.Controls[0];
+                    var items=view.ContextMenuStrip.Items;
+                    Wait(()=>view.Image!=null);
+                    items[0].PerformClick();
+                    form.BackColor=Color.Teal;
+                    form.Refresh();
+                    if(!pin.Text.Contains("暂停") || ((Bitmap)view.Image).GetPixel(20,30).ToArgb()!=Color.Gold.ToArgb())return 4;
+                    items[0].PerformClick();
+                    Wait(()=>((Bitmap)view.Image).GetPixel(20,30).ToArgb()==Color.Teal.ToArgb());
+                    form.WindowState=FormWindowState.Minimized;
+                    Wait(()=>pin.Text.Contains("最小化"));
+                    form.WindowState=FormWindowState.Normal;
+                    auto.Show();
+                    auto.Controls[0].ContextMenuStrip.Items[2].PerformClick();
+                    form.Close();
+                    Wait(()=>pin.Text.Contains("来源已关闭") && auto.IsDisposed);
+                    items[3].PerformClick();
+                    using(snapshot)
+                        if(snapshot==null || !snapshot.Sensitive || snapshot.Image.GetPixel(20,30).ToArgb()!=Color.Teal.ToArgb())return 5;
+                    Console.WriteLine("preview pause, resume, source loss freeze / remove and static pixels ok");
+                }
                 if(source.Status()!=LiveSource.Gone)return 3;
                 Console.WriteLine("bound window pixels, occlusion, movement, minimize, resize and close ok");
             }

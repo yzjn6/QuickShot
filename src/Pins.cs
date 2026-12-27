@@ -104,6 +104,7 @@ namespace QuickShot
         public void Dispose()
         {
             disposing = true;
+            foreach(var pin in live.ToArray())pin.Close();
             foreach (var window in windows.ToArray()) { window.Close(); window.Dispose(); }
             foreach (var item in closed) item.Document.Dispose();
             closed.Clear();

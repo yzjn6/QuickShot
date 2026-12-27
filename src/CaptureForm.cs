@@ -1114,6 +1114,7 @@ namespace QuickShot
                 if (keyData == (Keys.Shift | Keys.C)) { Recognize(false); return true; }
                 if (keyData == (Keys.Control | Keys.Shift | Keys.C)) { Recognize(true); return true; }
                 if (applyEdit != null && keyData == Keys.Space) { PinSelection(); return true; }
+                if (LivePin!=null && keyData==(Keys.Control|Keys.Shift|Keys.T)) { StartLivePin(); return true; }
                 if (Pin != null && keyData == (Keys.Control | Keys.T)) { PinSelection(); return true; }
                 if (keyData == (Keys.Control | Keys.C)) { CopyAndQuit(true); return true; }
                 Keys key = keyData & Keys.KeyCode;
@@ -1473,7 +1474,7 @@ namespace QuickShot
                 using (var image = RenderResult()) BarcodeWindow.Show(this, image);
             }));
             bar.Controls.Add(MakeActionButton(Symbol.Ocr, "文字识别 (Shift+C)\n识别并复制退出 (Ctrl+Shift+C)", delegate { Recognize(false); }));
-            if (Pin != null) bar.Controls.Add(MakeActionButton(Symbol.Pin, "贴图 (Ctrl+T)", delegate { PinSelection(); }));
+            if (Pin != null) bar.Controls.Add(MakeActionButton(Symbol.Pin, "贴图 (Ctrl+T)"+(LivePin==null?"":"\n实时贴图 (Ctrl+Shift+T)"), delegate { if(LivePin!=null && (ModifierKeys&Keys.Shift)!=0)StartLivePin(); else PinSelection(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Save, "保存为… (Ctrl+S)\n快速保存 (Ctrl+Shift+S)", delegate { SaveToFile(); }));
             if (_returnPng)
             {

@@ -58,8 +58,8 @@ namespace QuickShot
         {
             if (disposing || restore == null) return;
             restore.Enabled = closed.Count > 0;
-            toggle.Enabled = windows.Count > 0;
-            toggle.Text = windows.Exists(w => w.Visible) ? "隐藏全部贴图" : "显示全部贴图";
+            toggle.Enabled = windows.Count+live.Count > 0;
+            toggle.Text = windows.Exists(w => w.Visible) || live.Exists(w=>w.Visible) ? "隐藏全部贴图" : "显示全部贴图";
         }
 
         void Remember(PinWindow window)
@@ -87,7 +87,8 @@ namespace QuickShot
 
         internal Action HideForCapture()
         {
-            var visible = windows.FindAll(window => window.Visible);
+            var visible = new List<Form>(windows.FindAll(window => window.Visible));
+            visible.AddRange(live.FindAll(window=>window.Visible));
             foreach (var window in visible) window.Hide();
             return delegate {
                 foreach (var window in visible)
@@ -103,7 +104,8 @@ namespace QuickShot
 
         internal void Toggle()
         {
-            bool show = !windows.Exists(w => w.Visible);
+            bool show = !windows.Exists(w => w.Visible) && !live.Exists(w=>w.Visible);
+            foreach(var pin in live)pin.Visible=show;
             foreach (var window in windows) window.Visible = show;
             UpdateMenu();
         }
