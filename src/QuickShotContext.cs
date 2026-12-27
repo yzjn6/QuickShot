@@ -24,6 +24,7 @@ namespace QuickShot
         readonly AutoArchive archive;
         HistoryWindow historyWindow;
         Form settings;
+        readonly GestureService gestures;
         bool includePins;
         readonly PinWorkspace pins = new PinWorkspace();
         CaptureForm active;
@@ -110,6 +111,15 @@ namespace QuickShot
                 new CaptureKey(folder,delegate { CaptureArea(WindowTargets.ForegroundArea()); },"window","活动窗口",Keys.None),
                 new CaptureKey(folder,delegate { Recapture(history.LastRegion()); },"last","上次区域",Keys.None)
             };
+            string diagnostics=Path.Combine(folder,"settings-recovery.log");
+            DateTime lastRecovery=File.GetLastWriteTimeUtc(diagnostics);
+            gestures=new GestureService(folder,new Action[] {
+                Capture,delegate { CaptureArea(SystemInformation.VirtualScreen); },
+                delegate { CaptureArea(WindowTargets.ForegroundArea()); },
+                delegate { Recapture(history.LastRegion()); },pins.ImportClipboard,pins.Restore
+            },delegate { return !stopping && active==null && countdown==null; });
+            menu.Items.Add("鼠标手势…",null,delegate { gestures.Settings(); });
+            menu.Items.Add(gestures.Toggle);
             menu.Items.Add("设置", null, delegate {
                 if (settings == null || settings.IsDisposed) settings = new SettingsWindow(folder,key,extraKeys,menu);
                 if(settings.WindowState==FormWindowState.Minimized)settings.WindowState=FormWindowState.Normal;
@@ -156,8 +166,8 @@ namespace QuickShot
             tray.Visible = true;
             pins.AttachSession(menu, folder, tray);
             menu.Items.Add(exit);
-            string diagnostics=Path.Combine(folder,"settings-recovery.log");
-            DateTime lastRecovery=File.GetLastWriteTimeUtc(diagnostics);
+
+
             string warning = key.Load();
             foreach (var binding in extraKeys)
             {
@@ -245,6 +255,7 @@ namespace QuickShot
                 server.Dispose();
                 if (historyWindow != null) historyWindow.Dispose();
                 if (settings != null) settings.Dispose();
+                gestures.Dispose();
                 key.Dispose();
                 foreach (var binding in extraKeys) binding.Dispose();
                 if (active != null) active.Close();

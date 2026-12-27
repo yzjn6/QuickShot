@@ -51,6 +51,7 @@ namespace QuickShot
                 string terms;
                 switch(command.Text)
                 {
+                    case "鼠标手势…": terms="全局 修饰键 中键 侧键 动作"; break;
                     case "截图自动保存…": terms="自动保存 留档 触发 保留 容量 目录"; break;
                     case "快速保存目录…": terms="快存 路径 文件夹"; break;
                     case "截图包含贴图": terms="捕获 显示 隐藏"; break;

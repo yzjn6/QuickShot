@@ -11,6 +11,7 @@ namespace QuickShot
     internal sealed class UserSettings
     {
         [DataMember] internal int Version=1;
+        [DataMember] internal GestureOptions Gestures { get; set; }
         [DataMember] internal SaveOptions Save { get; set; }
         [DataMember] internal Dictionary<string,string> Styles=new Dictionary<string,string>();
         [DataMember] internal Dictionary<string,string> KeysByAction=new Dictionary<string,string>();
