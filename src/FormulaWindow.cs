@@ -22,7 +22,36 @@ namespace QuickShot
         readonly Button copyImage=new Button { Text="复制图片",AutoSize=true,Enabled=false };
         readonly Button cancel=new Button { Text="取消处理",AutoSize=true,Enabled=false };
         CancellationTokenSource pending;
-        bool closing;
+        bool closing,shown,allowClose;
+        bool closeQueued;
+        internal bool ClosingRequested { get { return closing; } }
+
+        // WM_CLOSE can arrive inside creation of a child HWND. Wait for a later
+        // UI turn, after Show and after the worker has released its input image.
+        void RequestClose()
+        {
+            if(closing || IsDisposed || Disposing)return;
+            closing=true;
+            if(pending!=null)pending.Cancel();
+            QueueClose();
+        }
+
+        void QueueClose()
+        {
+            if(!closing || !shown || Busy || closeQueued || !IsHandleCreated || IsDisposed || Disposing)return;
+            closeQueued=true;
+            BeginInvoke(new Action(delegate {
+                if(IsDisposed || Disposing)return;
+                allowClose=true;
+                if(Modal)DialogResult=DialogResult.Cancel;
+                else Close();
+            }));
+        }
+        protected override void WndProc(ref Message m)
+        {
+            if(m.Msg==0x10 && !allowClose) { RequestClose(); return; }
+            base.WndProc(ref m);
+        }
         internal bool Busy { get { return pending!=null; } }
         internal bool HasPreview { get { return preview.Image!=null; } }
 
@@ -94,9 +123,12 @@ namespace QuickShot
             };
             cancel.Click+=delegate { if(pending!=null)pending.Cancel(); };
             FormClosing+=delegate(object sender,FormClosingEventArgs e) {
-                if(pending!=null) { closing=true; e.Cancel=true; pending.Cancel(); }
+                if(!allowClose && (Busy || !shown)) { e.Cancel=true; RequestClose(); }
             };
             Shown+=delegate {
+                shown=true;
+                if(closing) { QueueClose(); return; }
+                if(IsDisposed || Disposing)return;
                 if(!engine.Available)status.Text="未安装公式组件。请在程序目录运行 install-formula.ps1。";
                 else if(source!=null)Run(true);
                 else { status.Text="输入 LaTeX，按 Ctrl+Enter 预览。"; Latex.Focus(); }
@@ -111,49 +143,82 @@ namespace QuickShot
             PinResult.Enabled=copyImage.Enabled=false;
         }
 
-        async void Run(bool recognize)
+        void Run(bool recognize)
         {
-            if(Busy)return;
+            if(Busy || closing || IsDisposed || Disposing)return;
             ClearPreview();
-            pending=new CancellationTokenSource();
-            var token=pending.Token;
+            Bitmap snapshot=null;
+            if(recognize)
+            {
+                if((long)source.Width*source.Height>16000000) { status.Text="请缩小公式选区。"; return; }
+                try { snapshot=(Bitmap)source.Clone(); }
+                catch(Exception ex) { status.Text=ex.Message; return; }
+            }
+            var request=new CancellationTokenSource();
+            pending=request;
+            var token=request.Token;
+            string expression=Latex.Text;
             read.Enabled=UpdatePreview.Enabled=false;
             Latex.ReadOnly=cancel.Enabled=true;
-            Bitmap rendered=null;
-            try
-            {
-                if(recognize)
+            status.Text=recognize?"正在本机识别公式…":"正在排版…";
+            // Do not rely on an ambient SynchronizationContext. A host using
+            // DoEvents may have no WinForms context when this command runs.
+            Task.Run(delegate {
+                Bitmap rendered=null;
+                string recognized=null,error=null;
+                try
                 {
-                    status.Text="正在本机识别公式…";
-                    string result=await Task.Run(()=>engine.Read(source,token));
+                    if(recognize)using(snapshot)recognized=engine.Read(snapshot,token);
                     token.ThrowIfCancellationRequested();
-                    Latex.Text=result;
+                    rendered=engine.Render(recognized??expression,token);
                 }
-                status.Text="正在排版…";
-                string expression=Latex.Text;
-                rendered=await Task.Run(()=>engine.Render(expression,token));
-                token.ThrowIfCancellationRequested();
-                preview.Image=rendered;
-                rendered=null;
-                PinResult.Enabled=copyImage.Enabled=true;
-                status.Text=recognize?"请对照原图核对符号和上下标。":"预览已更新。";
-            }
-            catch(OperationCanceledException) { status.Text="已取消"; }
-            catch(Exception ex) { status.Text=ex.Message; }
-            finally
-            {
-                if(rendered!=null)rendered.Dispose();
-                pending.Dispose();
-                pending=null;
-                read.Enabled=UpdatePreview.Enabled=true;
-                Latex.ReadOnly=cancel.Enabled=false;
-                if(closing)Close();
-            }
+                catch(OperationCanceledException) {}
+                catch(Exception ex) { error=ex.Message; }
+                try
+                {
+                    BeginInvoke(new Action(delegate {
+                        try
+                        {
+                            if(closing || IsDisposed || Disposing || pending!=request)return;
+                            if(token.IsCancellationRequested) { status.Text="已取消"; return; }
+                            if(recognized!=null)Latex.Text=recognized;
+                            if(error!=null) { status.Text=error; return; }
+                            preview.Image=rendered;
+                            rendered=null;
+                            status.Text=recognize?"请对照原图核对符号和上下标。":"预览已更新。";
+                        }
+                        finally
+                        {
+                            if(rendered!=null)rendered.Dispose();
+                            if(!closing && !IsDisposed && !Disposing)
+                            {
+                                read.Enabled=UpdatePreview.Enabled=true;
+                                Latex.ReadOnly=cancel.Enabled=false;
+                                PinResult.Enabled=copyImage.Enabled=HasPreview;
+                            }
+                            request.Dispose();
+                            pending=null;
+                            QueueClose();
+                        }
+                    }));
+                }
+                catch(InvalidOperationException)
+                {
+                    if(rendered!=null)rendered.Dispose();
+                    request.Dispose();
+                }
+            });
         }
-
         protected override void Dispose(bool disposing)
         {
-            if(disposing && !IsDisposed)ClearPreview();
+            if(disposing && !IsDisposed)
+            {
+                closing=true;
+
+                if(pending!=null)pending.Cancel();
+                var old=preview.Image;
+                if(old!=null)old.Dispose();
+            }
             base.Dispose(disposing);
         }
     }

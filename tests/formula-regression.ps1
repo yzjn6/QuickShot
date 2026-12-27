@@ -5,5 +5,5 @@ New-Item -ItemType Directory -Force _local_ | Out-Null
 if ($LASTEXITCODE) { throw "Compilation failed" }
 $folder=if($env:QUICKSHOT_FORMULA){$env:QUICKSHOT_FORMULA}else{Join-Path (Get-Location) 'tools/formula'}
 if(!(Test-Path -LiteralPath "$folder/runtime/Scripts/python.exe")){throw 'Run install-formula.ps1 or set QUICKSHOT_FORMULA'}
-& ./_local_/FormulaTest.exe $folder
+& ./_local_/FormulaTest.exe $folder @args
 if ($LASTEXITCODE) { throw "Formula regression" }
