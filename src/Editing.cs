@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -43,24 +43,44 @@ namespace QuickShot
             List<Change> from=redo?_future:_past, to=redo?_past:_future;
             if (from.Count==0) return;
             Change c=from[from.Count-1];
-            from.RemoveAt(from.Count-1);
-            to.Add(c);
-            if(c.Batch!=null){
-                foreach(Change item in c.Batch){
-                    var badge=(ShapeNumber)_shapes[item.Index];
-                    badge.Value=((ShapeNumber)(redo?item.After:item.Before)).Value;
-                }
-                HistoryButtons();Invalidate();return;
-            }
-            ShapeBase old=redo?c.Before:c.After, next=redo?c.After:c.Before;
-            if (old!=null) { _shapes[c.Index].DisposeResources(); _shapes.RemoveAt(c.Index); }
-            _hover=_active=null;
-            if (next!=null)
+            ShapeBase old = redo ? c.Before : c.After, next = redo ? c.After : c.Before;
+            int at = old == null ? Math.Min(c.Index, _shapes.Count) : _shapes.FindIndex(s => s.Id == old.Id);
+            if (at < 0 || (old == null && next != null && _shapes.Exists(s => s.Id == next.Id))) return;
+            if (c.Batch != null)
             {
-                ShapeBase restored=next.Snapshot();
-                _shapes.Insert(c.Index,restored);
-                restored.Commit(_ctx);
-                if(IsDragMode)SelectShape(restored);
+                var targets = new List<ShapeNumber>();
+                foreach (var item in c.Batch)
+                {
+                    var badge = _shapes.Find(s => s.Id == item.Before.Id) as ShapeNumber;
+                    if (badge == null) return;
+                    targets.Add(badge);
+                }
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    var item = c.Batch[i];
+                    targets[i].Value = ((ShapeNumber)(redo ? item.After : item.Before)).Value;
+                }
+                from.RemoveAt(from.Count - 1);
+                to.Add(c);
+                HistoryButtons();
+                Invalidate();
+                return;
+            }
+            ShapeBase restored = next == null ? null : next.Snapshot();
+            if (restored != null) restored.Commit(_ctx);
+            if (old != null)
+            {
+                _shapes[at].DisposeResources();
+                _shapes.RemoveAt(at);
+                c.Index = at;
+            }
+            from.RemoveAt(from.Count - 1);
+            to.Add(c);
+            _hover = _active = null;
+            if (restored != null)
+            {
+                _shapes.Insert(at, restored);
+                if (IsDragMode) SelectShape(restored);
             }
             if(next==null && IsDragMode)ClearSelection();
             HistoryButtons();

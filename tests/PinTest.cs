@@ -40,7 +40,19 @@ namespace QuickShot
                     editor.Show();
                     Rectangle selection = editor._sel;
                     if (editor._shapes.Count != 1 || editor.CropGrip(selection.Location) != 0) return 14;
-                    editor._shapes[0].Color = Color.Red;
+                    var layer = editor._shapes[0];
+                    if (layer.Id != pin.Document.Layers[0].Id) return 17;
+                    var before = layer.Snapshot();
+                    layer.Color = Color.Red;
+                    editor.Record(0, before, layer);
+                    var unrelated = new ShapeRect();
+                    editor._shapes.Insert(0, unrelated);
+                    editor.Undo();
+                    if (editor._shapes[0] != unrelated || editor._shapes[1].Id != layer.Id ||
+                        editor._shapes[1].Color != Color.Blue) return 18;
+                    editor.Redo();
+                    if (editor._shapes[1].Color != Color.Red) return 19;
+                    editor._shapes.RemoveAt(0);
                     editor.CopyAndQuit();
                 }
                 using (updated)

@@ -1267,6 +1267,7 @@ namespace QuickShot
                 if (!string.IsNullOrEmpty(tb.Text))
                 {
                     ShapeText s = BuildTextShape(tb);
+                    if (_beforeText != null) s.Id = _beforeText.Id;
                     s.Commit(_ctx);
                     int at=_beforeText==null?_shapes.Count:_textIndex;
                     Record(at,_beforeText,s);

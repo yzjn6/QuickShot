@@ -112,6 +112,7 @@ namespace QuickShot
 
     internal abstract class ShapeBase
     {
+        internal Guid Id = Guid.NewGuid();
         internal Color Color;
         internal virtual ShapeBase Snapshot()
         {
