@@ -14,6 +14,18 @@ namespace QuickShot
         {
             string name = "QuickShot.Test." + Guid.NewGuid().ToString("N");
             string folder = Path.Combine(Path.GetTempPath(), name);
+            Keys combo = Keys.Control | Keys.Shift | Keys.Alt | Keys.F9;
+            using (var other = new CaptureKey(folder, delegate {}))
+            {
+                using (var first = new CaptureKey(folder, delegate {}))
+                {
+                    if (first.Apply(combo, true) != null || other.Apply(combo, false) == null) return 2;
+                    if (first.Apply(Keys.A, true) == null || first.Current != combo) return 3;
+                    using (var dialog = first.Settings()) dialog.CreateControl();
+                }
+                if (other.Load() != null || other.Current != combo) return 4;
+                if (other.Apply(Keys.None, true) != null || other.Current != Keys.None) return 5;
+            }
             int created = 0;
             CaptureForm current = null;
             using (var identity = WindowsIdentity.GetCurrent())

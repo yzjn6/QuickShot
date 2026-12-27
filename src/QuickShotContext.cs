@@ -18,6 +18,8 @@ namespace QuickShot
         readonly NamedPipeServerStream server;
         volatile bool stopping;
         readonly Func<CaptureForm> create;
+        readonly CaptureKey key;
+        Form settings;
         CaptureForm active;
 
         internal static void Start(bool capture)
@@ -62,12 +64,21 @@ namespace QuickShot
                 PipeOptions.Asynchronous, 64, 64, acl);
             dispatcher.CreateControl();
             menu.Items.Add("截图", null, delegate { dispatcher.BeginInvoke(new Action(Capture)); });
+            string folder = factory == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickShot") : Path.Combine(Path.GetTempPath(), name);
+            key = new CaptureKey(folder, Capture);
+            menu.Items.Add("设置", null, delegate {
+                if (settings == null || settings.IsDisposed) settings = key.Settings();
+                settings.Show();
+                settings.Activate();
+            });
             menu.Items.Add("退出", null, delegate { ExitThread(); });
             tray.Icon = icon;
             tray.Text = "QuickShot · 双击截图";
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { Capture(); };
             tray.Visible = true;
+            string warning = key.Load();
+            if (warning != null) tray.ShowBalloonTip(3000, "截图快捷键未启用", warning, ToolTipIcon.Warning);
             new Thread(Listen) { IsBackground = true }.Start();
         }
 
@@ -128,6 +139,8 @@ namespace QuickShot
             {
                 stopping = true;
                 server.Dispose();
+                if (settings != null) settings.Dispose();
+                key.Dispose();
                 if (active != null) active.Close();
                 tray.Visible = false;
                 tray.Dispose();
