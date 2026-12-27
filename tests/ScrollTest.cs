@@ -1,0 +1,60 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+namespace QuickShot
+{
+    static class ScrollTest
+    {
+        internal static Bitmap Page(int shift, int seed)
+        {
+            var image = new Bitmap(240,320,PixelFormat.Format32bppArgb);
+            using (var g=Graphics.FromImage(image))
+            {
+                g.Clear(Color.White);
+                for (int row=0; row<70; row++)
+                {
+                    int y=26+row*20-shift;
+                    if (y < -20 || y>=320) continue;
+                    g.DrawString("Log " + (seed+row*317) + "  ID " + row,SystemFonts.DefaultFont,Brushes.Black,5,y);
+                    using (var brush=new SolidBrush(Color.FromArgb((row*79+seed)%255,row*29%255,row*13%255)))
+                        g.FillRectangle(brush,158,y,54,14);
+                }
+                g.FillRectangle(Brushes.SteelBlue,0,0,240,26);
+                g.FillRectangle(Brushes.DarkSlateGray,0,294,240,26);
+            }
+            return image;
+        }
+
+        static void Check(bool ok,string reason) { if (!ok) throw new Exception(reason); }
+
+        static void Main()
+        {
+            using (var a=Page(0,41))
+            using (var b=Page(93,41))
+            using (var c=Page(180,15))
+            {
+                var first=new ScrollSamples(a);
+                var second=new ScrollSamples(b);
+                var result=first.Match(second);
+                Console.WriteLine("shift {0}, seam {1}, score {2}",result.Shift,result.Seam,result.Score);
+                Check(result.Status==ScrollStatus.Added && result.Shift==93,"offset");
+                Check(first.Match(first).Status==ScrollStatus.Duplicate,"duplicate");
+                Check(second.Match(first).Status==ScrollStatus.Reverse,"reverse");
+                Check(first.Match(new ScrollSamples(c)).Status==ScrollStatus.Uncertain,"unrelated");
+                using (var g=Graphics.FromImage(b)) g.FillRectangle(Brushes.Red,183,110,30,25);
+                Check(first.Match(new ScrollSamples(b)).Shift==93,"dynamic overlay");
+            }
+            using (var a=new Bitmap(240,320))
+            using (var b=new Bitmap(240,320))
+            {
+                for (int y=0;y<320;y++)
+                    for (int x=0;x<240;x++)
+                    {
+                        a.SetPixel(x,y,y%10<5 ? Color.Black : Color.White);
+                        b.SetPixel(x,y,y%10<5 ? Color.White : Color.Black);
+                    }
+                Check(new ScrollSamples(a).Match(new ScrollSamples(b)).Status==ScrollStatus.Uncertain,"periodic false match");
+            }
+        }
+    }
+}
