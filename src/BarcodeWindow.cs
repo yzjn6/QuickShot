@@ -32,22 +32,33 @@ namespace QuickShot
 
         internal static Code[] Decode(Bitmap bitmap)
         {
-            var reader = new ZXing.BarcodeReader { AutoRotate=true };
+            var reader = new ZXing.BarcodeReader { AutoRotate=false };
             reader.Options.TryHarder = true;
             reader.Options.TryInverted = true;
             var results = reader.DecodeMultiple(bitmap);
-            if (results == null) return new Code[0];
+            bool rotated = results == null || results.Length == 0;
+            if (rotated)
+            {
+                using (var copy = (Bitmap)bitmap.Clone())
+                {
+                    copy.RotateFlip(RotateFlipType.Rotate90FlipNone);
+                    results = reader.DecodeMultiple(copy);
+                }
+                if (results == null) return new Code[0];
+            }
             return Array.ConvertAll(results, delegate(ZXing.Result result) {
                 float left=bitmap.Width, top=bitmap.Height, right=0, bottom=0;
                 if (result.ResultPoints != null)
                     foreach (var p in result.ResultPoints)
                     {
                         if (p == null) continue;
-                        left=Math.Min(left,p.X); right=Math.Max(right,p.X);
-                        top=Math.Min(top,p.Y); bottom=Math.Max(bottom,p.Y);
+                        float x = rotated ? p.Y : p.X;
+                        float y = rotated ? bitmap.Height - 1 - p.X : p.Y;
+                        left=Math.Min(left,x); right=Math.Max(right,x);
+                        top=Math.Min(top,y); bottom=Math.Max(bottom,y);
                     }
                 return new Code { Kind=result.BarcodeFormat.ToString(), Text=result.Text,
-                    Bounds=right < left ? RectangleF.Empty : RectangleF.FromLTRB(left,top,right,bottom) };
+                    Bounds=right < left ? RectangleF.Empty : RectangleF.FromLTRB(left,top,Math.Max(left+1,right),Math.Max(top+1,bottom)) };
             });
         }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Runtime.CompilerServices;
 namespace QuickShot
@@ -15,18 +15,29 @@ namespace QuickShot
         [MethodImpl(MethodImplOptions.NoInlining)]
         static int Test()
         {
-            const string data = "https://example.invalid/no-open?x=2026";
-            foreach (var kind in new[] { ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.CODE_128 })
+            const string url = "https://example.invalid/no-open?x=2026";
+            foreach (var kind in new[] { ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.DATA_MATRIX })
             {
+                string data = kind==ZXing.BarcodeFormat.EAN_13 ? "4006381333931" : url;
                 var writer = new ZXing.BarcodeWriter { Format=kind };
-                writer.Options.Width = 680;
+                writer.Options.Width = kind==ZXing.BarcodeFormat.DATA_MATRIX ? 360 : 680;
                 writer.Options.Height = 360;
-                using (var image = writer.Write(data))
+                using (var raw = writer.Write(data))
+                using (var image = new Bitmap(raw.Width+60,raw.Height+60))
                 {
-                    var codes = BarcodeWindow.Decode(image);
-                    if (codes.Length != 1 || codes[0].Text != data || codes[0].Kind != kind.ToString() ||
-                        codes[0].Bounds.Width < 1) return 1;
-                    Console.WriteLine(codes[0].Kind + " payload and bounds ok");
+                    using (var g=Graphics.FromImage(image)) { g.Clear(Color.White); g.DrawImageUnscaled(raw,30,30); }
+                    for (int turn=0;turn<4;turn++)
+                    {
+                        Console.WriteLine(kind+" "+turn);
+                        var codes = BarcodeWindow.Decode(image);
+                        if (codes.Length != 1 || codes[0].Text != data || codes[0].Kind != kind.ToString() ||
+                            codes[0].Bounds.IsEmpty) return 1;
+                        var box = codes[0].Bounds;
+                        if (!new RectangleF(0,0,image.Width,image.Height).Contains(box)) return 3;
+                        if (kind==ZXing.BarcodeFormat.CODE_128 || kind==ZXing.BarcodeFormat.EAN_13)
+                            if ((box.Width > box.Height) != (turn%2==0)) return 4;
+                        image.RotateFlip(RotateFlipType.Rotate90FlipNone);
+                    }
                 }
             }
             using (var empty = new Bitmap(220,160))
