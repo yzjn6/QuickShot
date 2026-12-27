@@ -1,8 +1,8 @@
-# 依赖和资源清单
+﻿# 依赖和资源清单
 
 ## 应用
 
-Windows x64，.NET Framework 4.8，WinForms、GDI+、UI Automation、Windows.Media.Ocr 均使用系统组件。Windows 文字识别语言包由系统提供和管理，版本及磁盘开销因 Windows 版本和语言而异。没有随包提供 OCR 模型、翻译或数学公式模型。应用许可证文件见 LICENSE 和 COPYING。
+Windows x64，.NET Framework 4.8，WinForms、GDI+、UI Automation、Windows.Media.Ocr 均使用系统组件。Windows 文字识别语言包由系统提供和管理，版本及磁盘开销因 Windows 版本和语言而异。标准包没有随包提供 OCR 模型、翻译或数学公式模型。增强便携包 QuickShot-OCR.zip 包含本地中英文模型。应用许可证文件见 LICENSE 和 COPYING。
 
 下列托管库嵌入 QuickShot.exe。以下为发布前 DLL 的文件大小，不代表运行时内存。锁定版本及 NuGet 内容摘要见源码 packages.lock.json。
 
@@ -30,3 +30,7 @@ Windows x64，.NET Framework 4.8，WinForms、GDI+、UI Automation、Windows.Med
 0.1.1 起安装包和便携包提供安装脚本及本地工作程序，不携带 Python 运行时、轮子或模型。使用 Windows x64 Python 3.11 及单独的虚拟环境。公式引擎为 Rapid-LaTeX-OCR 0.0.9（上游包标注 Apache-2.0），使用 ONNX Runtime 1.28.0 CPU 推理。预览使用 Matplotlib 3.11.1 MathText，禁用外部 TeX。所有 Python 轮子版本和 SHA-256 见 tools/formula-requirements.txt，四个模型文件来自 RapidAI/RapidLaTeXOCR 发布 v0.0.0，具体名称和 SHA-256 见 install-formula.ps1。代码许可不代表模型权重的再分发授权，另行分发前应逐项核实对应模型和依赖的许可与声明。
 
 本机测试中四个模型文件共 178952787 字节，36 个 Python 轮子共 99324938 字节，安装后 tools/formula 目录约 520 MiB，不含基础 Python。仅用户主动安装时需要下载，运行时通过匿名管道传入图片或文本，工作程序使用本地模型路径。关闭或取消时终止工作进程。应用卸载不删除用户自行安装的虚拟环境和模型。
+
+## 本地文字识别增强便携包
+
+在 Windows x64 和干净的 CPython 3.11 环境下先执行 build.ps1，再运行 python tools/bundle-ocr.py。标准库和运行时取自当前 Python 安装，许可文件位于 tools/ocr/runtime/Scripts/LICENSE.txt。RapidOCR 3.9.2 的 PP-OCRv6 检测和识别模型搭配 ONNX Runtime 1.28.0。依赖版本见 tools/ocr-requirements.txt，各包声明随 packages 目录保留。构建时安装依赖，识别时通过本机管道传递图像和文字。打包过程在独立临时目录进行，不包含便携应用的 Data 目录。该包不含 FFmpeg 或公式模型。
