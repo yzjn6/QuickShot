@@ -1144,31 +1144,54 @@ namespace QuickShot
             return base.ProcessCmdKey(ref msg,keyData);
         }
 
-        protected override void OnKeyDown(KeyEventArgs e)
+        protected override void OnMouseCaptureChanged(EventArgs e)
         {
-            if(_textBox!=null)return;
-            if((_drawing!=null || _selecting) && e.KeyCode!=Keys.Escape)return;
-            if(_dragHandle>=0){
-                if(e.KeyCode==Keys.Escape){
-                    if(_beforeDrag!=null){
-                        int i=_shapes.IndexOf(_active);
-                        _active.DisposeResources();
-                        _shapes[i]=_active=_beforeDrag;
-                        _active.Commit(_ctx);
-                    }
-                    _dragHandle=ShapeDragger.None; _beforeDrag=_hover=null; Invalidate();
+            base.OnMouseCaptureChanged(e);
+            if (!Capture && !Disposing && !IsDisposed && selectingMask == SelectionMode.Rectangle)
+            {
+                _rightPending = false;
+                if (GestureBusy) CancelGesture();
+            }
+        }
+
+        void CancelGesture()
+        {
+            if (_selecting) { _selecting = false; _sel = Rectangle.Empty; }
+            if (_drawing != null) { _drawing.DisposeResources(); _drawing = null; }
+            if (_dragHandle >= 0)
+            {
+                if (_beforeDrag != null)
+                {
+                    int i = _shapes.IndexOf(_active);
+                    _active.DisposeResources();
+                    _shapes[i] = _active = _beforeDrag;
+                    _active.Commit(_ctx);
                 }
-                return;
+                _dragHandle = ShapeDragger.None;
+                _beforeDrag = _hover = null;
+                _dragFramePaint = Rectangle.Empty;
             }
             if (_cropGrip != 0)
             {
-                if (e.KeyCode == Keys.Escape) { _sel=_cropStart; _cropGrip=0; Capture=false; _toolbar.Show(); LayoutToolbar(); Invalidate(); }
+                _sel = _cropStart;
+                _cropGrip = 0;
+                _toolbar.Show();
+                LayoutToolbar();
+            }
+            Capture = false;
+            Invalidate();
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if(_textBox!=null)return;
+            if (GestureBusy)
+            {
+                if (e.KeyCode == Keys.Escape) CancelGesture();
                 return;
             }
             if (e.KeyCode == Keys.Escape)
             {
-                if (_textBox != null) return;
-                if (_drawing != null) { _drawing.DisposeResources(); _drawing = null; Invalidate(); return; }
                 if (_active!=null) { ClearSelection(); return; }
                 if (CanFallBackToDrag()) { EnterDragMode(); Invalidate(); return; }
                 if (_selected) { BackToViewing(); return; }

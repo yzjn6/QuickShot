@@ -13,6 +13,9 @@ namespace QuickShot {
      g.FillRectangle(Brushes.Black,100,100,1,1);
      g.FillRectangle(Brushes.Black,350,100,1,1);
     }
+    f._selecting=true;
+    f.OnKeyDown(new KeyEventArgs(Keys.Escape));
+    if(f.IsDisposed || f.GestureBusy || f._selected)return "fail:cancel-selection";
     f._selected=true;f._sel=area;f.ShowToolbar();
     var buttons=f._mainBar.Controls;
     var confirm=buttons[buttons.Count-1] as IconButton;
@@ -31,6 +34,11 @@ namespace QuickShot {
      if(x!=100||y!=100)f.OnMouseMove(new MouseEventArgs(MouseButtons.Left,0,x,y,0));
      f.OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,x,y,0));
     };
+    choose(ToolKind.Rect);
+    f.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,100,100,0));
+    if(!f.GestureBusy)return "fail:gesture";
+    f.OnMouseCaptureChanged(EventArgs.Empty);
+    if(f.GestureBusy || f._shapes.Count!=0 || !f._selected)return "fail:lost-capture";
     choose(ToolKind.Mosaic);f._rectMode=false;
     draw(100,100);
     using(var result=f.RenderResult())if(result.GetPixel(100,100).R<180)return "fail:dot";
