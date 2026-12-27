@@ -7,8 +7,9 @@ namespace QuickShot
 {
     internal sealed partial class PinWorkspace
     {
-        const string Filter = "图片|*.png;*.apng;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff";
+        const string Filter = "图片|*.png;*.apng;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff";
 
+        internal MediaTool WebPDecoder { get; set; }
         internal void ImportClipboard()
         {
             try { Import(Clipboard.GetDataObject()); }
@@ -76,6 +77,18 @@ namespace QuickShot
                 if (string.IsNullOrEmpty(file) || file.Length < 3 || file[1] != ':' || file[2] != '\\') continue;
                 switch (cards ? "" : Path.GetExtension(file).ToLowerInvariant())
                 {
+                    case ".webp":
+                        var tool=WebPDecoder ?? MediaTool.Choose(null,Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuickShot"));
+                        if(tool==null)return true;
+                        using(var stream=File.OpenRead(file))
+                        {
+                            var webp=new AnimatedWebP(stream).Decode(tool);
+                            if(webp.Count>1)Place(webp.Current,null,null,webp);
+                            else using(webp)Place(new Bitmap(webp.Current));
+                        }
+                        opened++;
+                        continue;
                     case ".jpg": case ".jpeg": case ".bmp": case ".png": case ".apng":
                     case ".tif": case ".tiff": case ".gif": break;
                     default:

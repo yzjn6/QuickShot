@@ -7,6 +7,7 @@ namespace QuickShot
 {
     static class AnimationTest
     {
+        static readonly MediaTool tool=new MediaTool(Environment.GetEnvironmentVariable("QUICKSHOT_FFMPEG") ?? Path.GetFullPath("tools/ffmpeg.exe"));
         static void Test(string extension,string payload)
         {
             string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+extension);
@@ -14,6 +15,7 @@ namespace QuickShot
             {
                 try
                 {
+                    workspace.WebPDecoder=tool;
                     File.WriteAllBytes(path,Convert.FromBase64String(payload));
                     workspace.Import(new DataObject(DataFormats.FileDrop,new[]{path}));
                 }
@@ -49,6 +51,18 @@ namespace QuickShot
         {
             Test(".gif","R0lGODlhDAAIAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADAAAACwAAAAADAAIAAAIEgABCBxIsKDBgwgTKlzIsGHBgAAh+QQBGAABACwAAAAADAAIAIEAAP8AAAAAAAAAAAAIEgABCBxIsKDBgwgTKlzIsGHBgAA7");
             Test(".png","iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAAMAAAACAAAAAAAAAAAAAMAGQAAf4b5yQAAABpJREFUeJxj/M/A8J+BBMBEimIQGNXAQAQAABXqAg7L4QBkAAAAGmZjVEwAAAABAAAADAAAAAgAAAAAAAAAAAAGABkAACwVnG0AAAAeZmRBVAAAAAJ4nGNkYPj/n4EEwESKYhAY1cBABAAAE+wCDhTU6GkAAAAASUVORK5CYII=");
+            Test(".webp","UklGRoQAAABXRUJQVlA4WAoAAAACAAAACwAABwAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAAAsAAAcAAHgAAAJWUDhMDwAAAC8LwAEABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAsAAAcAAPAAAABWUDhMDwAAAC8LwAEABxDR//4HIqL/AQA=");
+            var partial=Convert.FromBase64String("UklGRoQAAABXRUJQVlA4WAoAAAACAAAADwAADwAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAAA8AAA8AAHgAAAJWUDhMDwAAAC8PwAMABxD9j/4HIqL/AQBBTk1GKAAAAAMAAAMAAAMAAAMAAPAAAABWUDhMDwAAAC8DwAAABxDR//4HIqL/AQA=");
+            using(var stream=new MemoryStream(partial))
+            using(var clip=new AnimatedWebP(stream).Decode(tool))
+            {
+                clip.Step(1);
+                if(clip.Current.GetPixel(7,7).B!=255 || clip.Current.GetPixel(2,2).R!=255)return 5;
+            }
+            partial[100]=255;
+            try { using(var stream=new MemoryStream(partial))new AnimatedWebP(stream).Decode(tool); return 6; }
+            catch(InvalidDataException) {}
+            Console.WriteLine("WebP variable-size patches and malformed bounds ok");
             var patch=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAwAAAAICAYAAADN5B7xAAAACGFjVEwAAAADAAAAAM7tusAAAAAaZmNUTAAAAAAAAAAMAAAACAAAAAAAAAAAAAIAGQAAQubQeQAAABpJREFUeJxj/M/A8J+BBMBEimIQGNXAQAQAABXqAg7L4QBkAAAAGmZjVEwAAAABAAAABAAAAAQAAAABAAAAAQACABkCAbcJCKwAAAAZZmRBVAAAAAJ4nGNkYPj/nwEJMCFziBMAAIHTAgZKj/BgAAAAGmZjVEwAAAADAAAAAwAAAAMAAAAGAAAAAQACABkAAZCtKBUAAAAYZmRBVAAAAAR4nGNk+M/wnwEKmGAMDA4ASFQCBJm+swAAAAAASUVORK5CYII=");
             using(var stream=new MemoryStream(patch))
             using(var clip=AnimatedPng.Read(stream))
