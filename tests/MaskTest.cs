@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -10,10 +10,36 @@ namespace QuickShot
         [STAThread]
         static int Main()
         {
+            Native.SetProcessDpiAwarenessContext(-4);
             var bounds=new Rectangle(-120,-90,640,360);
             var image=new Bitmap(bounds.Width,bounds.Height);
             using (var g=Graphics.FromImage(image)) g.Clear(Color.Coral);
             string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            using (var root=new Form { TopMost=true, ClientSize=new Size(400,260), StartPosition=FormStartPosition.CenterScreen })
+            {
+                var panel=new Panel { Bounds=new Rectangle(20,20,300,180) };
+                var button=new Button { Bounds=new Rectangle(15,15,150,60) };
+                root.Controls.Add(panel);
+                panel.Controls.Add(button);
+                root.Show();
+                root.Refresh();
+                var point=button.PointToScreen(new Point(20,20));
+                var desktop=SystemInformation.VirtualScreen;
+                using(var picker=new CaptureForm(new Bitmap(desktop.Width,desktop.Height),desktop,false,folder))
+                {
+                    picker._curPt=point;
+                    picker._candidate=picker.WindowAt(point);
+                    var original=picker._candidate;
+                    if(!picker.CycleLevel(1) || picker._candidate!=root.RectangleToScreen(panel.Bounds))return 8;
+                    picker.OnMouseWheel(new MouseEventArgs(MouseButtons.None,0,0,0,-120));
+                    if(picker.WindowAt(point)!=panel.RectangleToScreen(button.Bounds))return 9;
+                    if(!picker.CycleLevel(1) || picker._candidate!=original)return 10;
+                    if(!picker.CycleLevel(-1) || picker._candidate!=panel.RectangleToScreen(button.Bounds))return 11;
+                    picker._selecting=true;
+                    if(picker.CycleLevel(1))return 12;
+                }
+                Console.WriteLine("native window, panel, button, reverse, wrap and drag priority ok");
+            }
             using (var f=new CaptureForm(image,bounds,false,folder))
             {
                 f.Show();
@@ -44,8 +70,8 @@ namespace QuickShot
                 f.BackToViewing();
                 f.MaskKey(Keys.W);
                 f._windows.Clear();
-                f._windows.Add(new Rectangle(-80,-60,120,100));
-                f._windows.Add(new Rectangle(-20,0,120,100));
+                f._windows.Add(new WindowTargets.Target { Area=new Rectangle(-80,-60,120,100) });
+                f._windows.Add(new WindowTargets.Target { Area=new Rectangle(-20,0,120,100) });
                 down(50,45); down(190,150);
                 f.MaskKey(Keys.Enter);
                 using (var result=f.RenderResult())

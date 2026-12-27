@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -24,7 +24,7 @@ namespace QuickShot {
      using(var g=Graphics.FromImage(bmp))g.Clear(Color.AliceBlue);
      bmp.SetPixel(181,150,Color.Crimson);
      var target=new Rectangle(130,110,500,250);
-     f._windows.Clear();f._windows.Add(target);
+     f._windows.Clear();f._windows.Add(new WindowTargets.Target { Area=target });
      f.Text="QuickShot picker verification";
      f.Show();f.Activate();Application.DoEvents();
      f.MovePicker(PickerStep(new Point(240,210),Keys.Right));

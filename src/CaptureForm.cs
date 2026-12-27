@@ -31,11 +31,32 @@ namespace QuickShot
         bool CanAdjust { get { return _selected && _textBox == null &&
             _drawing == null && (!_toolActive || IsDragMode); } }
         bool _selected;
-        readonly List<Rectangle> _windows;
+        readonly List<WindowTargets.Target> _windows;
+        WindowTargets.Target activeTarget;
+        Rectangle chosenLevel;
+        bool CycleLevel(int step)
+        {
+            if (_selected || _selecting || GestureBusy || selectingMask!=SelectionMode.Rectangle ||
+                activeTarget==null || !activeTarget.Area.Contains(_curPt) || (ModifierKeys&Keys.Alt)!=0) return false;
+            var levels=activeTarget.Levels(_curPt);
+            int index=Math.Max(0,levels.IndexOf(_candidate));
+            chosenLevel=_candidate=levels[(index+step+levels.Count)%levels.Count];
+            Invalidate();
+            return true;
+        }
         Rectangle _candidate;
         Rectangle WindowAt(Point p)
         {
-            foreach(Rectangle r in _windows)if(r.Contains(p))return r;
+            if((ModifierKeys&Keys.Alt)==0)
+                foreach(var target in _windows)
+                    if(target.Area.Contains(p))
+                    {
+                        if(target!=activeTarget || !chosenLevel.Contains(p) || selectingMask!=SelectionMode.Rectangle)
+                            chosenLevel=target.Area;
+                        activeTarget=target;
+                        return chosenLevel;
+                    }
+            activeTarget=null;
             return Rectangle.Empty;
         }
         Point SnapWindow(Point p)
@@ -996,6 +1017,7 @@ namespace QuickShot
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
+            if(e.Delta!=0 && CycleLevel(-Math.Sign(e.Delta)))return;
             if(BrushErasing && !GestureBusy && _subBar!=null && _sel.Contains(e.X+_vs.Left,e.Y+_vs.Top)){
                 foreach(Control c in _subBar.Controls){
                     var slider=c as ToolSlider;
@@ -1058,6 +1080,7 @@ namespace QuickShot
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (MaskKey(keyData)) return true;
+            if ((keyData==Keys.Tab || keyData==(Keys.Shift|Keys.Tab)) && CycleLevel(keyData==Keys.Tab?1:-1))return true;
             if (!_selected && !GestureBusy && _textBox==null && (keyData & (Keys.Control|Keys.Alt))==0)
             {
                 Point origin=Control.MousePosition;
