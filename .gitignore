@@ -7,3 +7,6 @@
 _temp_/
 /docs/
 /_local_/
+
+/bin/
+/obj/
