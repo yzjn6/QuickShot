@@ -6,7 +6,19 @@ using System.Windows.Forms;
 
 namespace QuickShot
 {
-    internal sealed class ShapeRect : ShapeBase
+    internal sealed class ShapeSpotlight : ShapeRect
+    {
+        internal override bool HitTest(Point point) { return GetBounds().Contains(point); }
+        internal override void Paint(Graphics g,PaintContext ctx)
+        {
+            // Spotlight cutouts form a union in the shared layer renderer.
+            if (StrokeWidth<=0) return;
+            using (var pen=new Pen(Color,Math.Max(1f,StrokeWidth*ctx.Scale)))
+                g.DrawRectangle(pen,GetBounds());
+        }
+    }
+
+    internal class ShapeRect : ShapeBase
     {
         internal Point Start, End;
         internal int StrokeWidth = 3;

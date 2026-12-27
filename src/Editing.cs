@@ -90,7 +90,7 @@ namespace QuickShot
         void Redo(){ Replay(true); }
 
         static readonly ToolKind[] Tools={ToolKind.Drag,ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,
-            ToolKind.Number,ToolKind.Line,ToolKind.Text,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight};
+            ToolKind.Number,ToolKind.Line,ToolKind.Text,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight,ToolKind.Spotlight};
         readonly Dictionary<ToolKind,string> _settings=new Dictionary<ToolKind,string>();
         string _folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuickShot");
         void LoadTools()

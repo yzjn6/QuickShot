@@ -18,6 +18,7 @@ namespace QuickShot
         Text,
         Mosaic,
         Highlight,
+        Spotlight,
         Eraser
     }
 

@@ -23,10 +23,17 @@ namespace QuickShot {
     choose(ToolKind.Mosaic);f._rectMode=false;
     draw(100,100);
     using(var result=f.RenderResult())if(result.GetPixel(100,100).R<180)return "fail:dot";
-    foreach(var tool in new[]{ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,ToolKind.Line,ToolKind.Number,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight,ToolKind.Text}){
+    foreach(var tool in new[]{ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,ToolKind.Line,ToolKind.Number,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight,ToolKind.Spotlight,ToolKind.Text}){
      choose(tool);draw(210,180);
      if(tool==ToolKind.Text){if(f._textBox==null)return "fail:text";f._textBox.Text="sample";f.CommitText();}
      if(f._active!=null||f._shapes.Count!=2||!f.DrawingMode)return "fail:draw "+tool;
+     if(tool==ToolKind.Spotlight){
+      f._shapes.Add(new ShapeSpotlight{Start=new Point(220,100),End=new Point(265,180),Color=Color.Blue});
+      using(var lights=f.RenderResult()){
+       if(lights.GetPixel(150,140).R!=255||lights.GetPixel(235,140).R!=255||lights.GetPixel(10,10).R!=110)return "fail:spotlight";
+      }
+      f._shapes.RemoveAt(f._shapes.Count-1);
+     }
      if(tool==ToolKind.Highlight)using(var highlighted=f.RenderResult()){
       var c=highlighted.GetPixel(155,140);
       if(c.B>=250||c.B<100||c.R<230)return "fail:highlight alpha";

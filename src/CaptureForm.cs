@@ -241,6 +241,8 @@ namespace QuickShot
                     return new ShapeEllipse { Start = pt, End = pt, Color = _color, StrokeWidth = _strokeWidth, Filled = _filled };
                 case ToolKind.Arrow:
                     return new ShapeArrow { Start = pt, End = pt, Color = _color, ArrowSize = _arrowSize, Filled = _filled };
+                case ToolKind.Spotlight:
+                    return new ShapeSpotlight { Start=pt,End=pt,Color=_color,StrokeWidth=_strokeWidth };
                 case ToolKind.Highlight:
                     return NewBrush(new ShapeHighlight { Color=_color, BrushWidth=_brushWidth },pt);
                 case ToolKind.Number:
@@ -354,11 +356,7 @@ namespace QuickShot
             g.SetClip(dst,CombineMode.Intersect);
             g.SmoothingMode=SmoothingMode.AntiAlias;
             g.TranslateTransform(-_vs.Left, -_vs.Top);
-            foreach (ShapeBase s in _shapes)
-            {
-                s.Paint(g, _ctx);
-            }
-            if (_drawing != null) _drawing.Paint(g, _ctx);
+            PaintLayers(g,true);
             if (_cropGrip==0 && _active != null){
                 ShapeDragger.Paint(g, FrameForPaint(_active), IconFont.Scale);
                 var badge=_active as ShapeNumber;
@@ -1386,8 +1384,8 @@ namespace QuickShot
 
             ToolKind[] kinds = Tools;
             Symbol[] icons = { Symbol.Move, Symbol.Rect, Symbol.Ellipse, Symbol.Arrow, Symbol.Number,
-                               Symbol.Pencil, Symbol.Text, Symbol.Mosaic, Symbol.Eraser, Symbol.Highlight };
-            string[] names = new string[] { "拖动", "矩形", "椭圆", "箭头", "编号", "线条", "文字", "马赛克", "擦除", "荧光笔" };
+                               Symbol.Pencil, Symbol.Text, Symbol.Mosaic, Symbol.Eraser, Symbol.Highlight, Symbol.Spotlight };
+            string[] names = new string[] { "拖动", "矩形", "椭圆", "箭头", "编号", "线条", "文字", "马赛克", "擦除", "荧光笔", "聚光灯" };
 
             _toolBtns = new List<IconButton>();
             for (int i = 0; i < kinds.Length; i++)
@@ -1570,6 +1568,9 @@ namespace QuickShot
                         AddFillToggle(bar, "填充", Symbol.SolidEllipse);
                         break;
 
+                    case ToolKind.Spotlight:
+                        AddSlider(bar,16f,1f,_strokeWidth,delegate(float v) { _strokeWidth=(int)Math.Round(v); });
+                        break;
                     case ToolKind.Highlight:
                         AddSlider(bar,60f,2f,_brushWidth,delegate(float v) { _brushWidth=(int)Math.Round(v); });
                         break;
@@ -1728,6 +1729,29 @@ namespace QuickShot
             Invalidate();
         }
 
+        void PaintLayers(Graphics g,bool preview)
+        {
+            var drawing=preview?_drawing:null;
+            bool spotlight=drawing is ShapeSpotlight;
+            foreach (ShapeBase layer in _shapes)
+            {
+                if (layer is ShapeSpotlight) { spotlight=true; continue; }
+                if (!preview && layer is ShapeMosaic) layer.Commit(_ctx);
+                layer.Paint(g,_ctx);
+            }
+            if (drawing!=null && !(drawing is ShapeSpotlight)) drawing.Paint(g,_ctx);
+            if (!spotlight) return;
+            var saved=g.Save();
+            foreach (var layer in _shapes)
+                if (layer is ShapeSpotlight) g.ExcludeClip(layer.GetBounds());
+            if (drawing is ShapeSpotlight) g.ExcludeClip(drawing.GetBounds());
+            using (var dim=new SolidBrush(Color.FromArgb(145,0,0,0))) g.FillRectangle(dim,_sel);
+            g.Restore(saved);
+            foreach (var layer in _shapes)
+                if (layer is ShapeSpotlight) layer.Paint(g,_ctx);
+            if (drawing is ShapeSpotlight) drawing.Paint(g,_ctx);
+        }
+
         Bitmap RenderResult()
         {
             Bitmap bmp = new Bitmap(_sel.Width, _sel.Height, PixelFormat.Format32bppArgb);
@@ -1741,11 +1765,7 @@ namespace QuickShot
                 g.PixelOffsetMode=PixelOffsetMode.Default;
                 g.SmoothingMode=SmoothingMode.AntiAlias;
                 g.TranslateTransform(-_sel.X, -_sel.Y);
-                foreach (ShapeBase s in _shapes)
-                {
-                    if(s is ShapeMosaic)s.Commit(_ctx);
-                    s.Paint(g, _ctx);
-                }
+                PaintLayers(g,false);
                 if (_textBox != null) BuildTextShape(_textBox).Paint(g, _ctx);
                 g.ResetTransform();
             }
