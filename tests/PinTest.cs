@@ -34,6 +34,26 @@ namespace QuickShot
                 var pin = (PinWindow)Application.OpenForms[0];
                 if (pin.Document.Layers.Count != 1 || pin.Document.Original.GetPixel(30,30).ToArgb() != Color.Gold.ToArgb()
                     || pin.Document.Image.GetPixel(30,30).ToArgb() != Color.Blue.ToArgb()) return 2;
+                PinDocument updated = null;
+                using (var editor = EditDocument(pin.Document, area, doc => updated = doc, folder))
+                {
+                    editor.Show();
+                    Rectangle selection = editor._sel;
+                    if (editor._shapes.Count != 1 || editor.CropGrip(selection.Location) != 0) return 14;
+                    editor._shapes[0].Color = Color.Red;
+                    editor.CopyAndQuit();
+                }
+                using (updated)
+                {
+                    if (updated == null || updated.Image.GetPixel(30,30).ToArgb() != Color.Red.ToArgb() ||
+                        pin.Document.Image.GetPixel(30,30).ToArgb() != Color.Blue.ToArgb()) return 15;
+                    using (var editor = EditDocument(updated, area, doc => { throw new Exception("cancel"); }, folder))
+                    {
+                        editor.Show();
+                        editor.BackToViewing();
+                        if (!editor.IsDisposed) return 16;
+                    }
+                }
                 pin.ResizeAt(2, new Point(50,40));
                 if (pin.Bounds != new Rectangle(30,20,400,280)) return 3;
                 using (var lower = new Form { StartPosition = FormStartPosition.Manual, Bounds = pin.Bounds,

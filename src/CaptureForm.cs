@@ -561,6 +561,7 @@ namespace QuickShot
         // Bits 1/2 are the horizontal edges, 4/8 the vertical edges, 16 moves the box.
         int CropGrip(Point pt)
         {
+            if (applyEdit != null) return 0;
             if (!_selected || DrawingMode || _textBox!=null || GestureBusy) return 0;
             if (_active!=null && ShapeDragger.HitHandle(_active.GetFrame(),pt,IconFont.Scale)!=ShapeDragger.None)return 0;
             int pad = (int)Math.Ceiling(5 * IconFont.Scale);
@@ -1024,6 +1025,7 @@ namespace QuickShot
             }
             if (_selected && _textBox == null && !GestureBusy)
             {
+                if (applyEdit != null && keyData == Keys.Space) { PinSelection(); return true; }
                 if (Pin != null && keyData == (Keys.Control | Keys.T)) { PinSelection(); return true; }
                 if (keyData == (Keys.Control | Keys.C)) { CopyAndQuit(true); return true; }
                 Keys key = keyData & Keys.KeyCode;
@@ -1043,6 +1045,7 @@ namespace QuickShot
                 }
                 if ((dx!=0 || dy!=0) && (keyData & (Keys.Control | Keys.Alt))==0)
                 {
+                    if (applyEdit != null) return true;
                     _sel = AdjustCrop(_sel,_vs,16,dx,dy);
                     LayoutToolbar();
                     Invalidate();
@@ -1369,7 +1372,7 @@ namespace QuickShot
                 IconButton copy = MakeActionButton(Symbol.Copy, "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
                 bar.Controls.Add(copy);
             }
-            IconButton done = MakeActionButton(Symbol.Done, _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); });
+            IconButton done = MakeActionButton(Symbol.Done, applyEdit != null ? "应用标注 (Enter)" : _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); });
             done.Primary = true;
             bar.Controls.Add(done);
 
@@ -1413,6 +1416,7 @@ namespace QuickShot
 
         void BackToViewing()
         {
+            if (applyEdit != null) { Quit(); return; }
             if (_textBox != null) CommitText();
             DisposeShapes();
             _past.Clear();_future.Clear();
@@ -1685,6 +1689,7 @@ namespace QuickShot
 
         void CopyAndQuit(bool clipboardOnly = false)
         {
+            if (applyEdit != null && !clipboardOnly) { PinSelection(); return; }
             using (Bitmap bmp = RenderResult())
             {
                 if (_returnPng && !clipboardOnly)

@@ -36,7 +36,8 @@ namespace QuickShot
 
         void PinSelection()
         {
-            if (Pin == null || !_selected || GestureBusy) return;
+            var deliver = applyEdit ?? Pin;
+            if (deliver == null || !_selected || GestureBusy) return;
             if (_textBox != null) CommitText();
             Rectangle crop = _sel;
             crop.Offset(-_vs.X, -_vs.Y);
@@ -45,7 +46,7 @@ namespace QuickShot
             {
                 rendered = RenderResult();
                 if (_shapes.Count != 0) original = _screen.Clone(crop, _screen.PixelFormat);
-                Pin(new PinDocument(rendered, _sel, original, _shapes));
+                deliver(new PinDocument(rendered, _sel, original, _shapes));
             }
             catch (Exception ex)
             {
@@ -101,10 +102,10 @@ namespace QuickShot
         }
     }
 
-    internal sealed class PinWindow : Form
+    internal sealed partial class PinWindow : Form
     {
         readonly ContextMenuStrip menu = new ContextMenuStrip();
-        internal readonly PinDocument Document;
+        internal PinDocument Document;
         internal double Zoom { get; private set; }
         Point drag;
         readonly ToolStripMenuItem freeze = new ToolStripMenuItem("锁定位置") { CheckOnClick = true };
@@ -128,6 +129,7 @@ namespace QuickShot
             top.CheckedChanged += delegate { TopMost = top.Checked; };
 
 
+            menu.Items.Add("编辑标注 (Space)", null, delegate { Edit(); });
             menu.Items.Add("复制原尺寸图片", null, delegate {
                 if (!ClipboardImage.Set(Document.Image, Handle)) MessageBox.Show("剪贴板暂时不可用");
             });
