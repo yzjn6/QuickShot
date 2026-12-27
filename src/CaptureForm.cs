@@ -1562,7 +1562,7 @@ namespace QuickShot
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeSeparator(bs));
             if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Record, "录屏 (G)", delegate { BeginRecording(); }));
-            if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Scroll, "长截图 (L)", delegate { BeginScroll(); }));
+            if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Scroll, "纵向长截图 (L)\nShift + 单击横向截取 · 原标注单独保留", delegate { BeginScroll(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Redact, "敏感内容遮挡", delegate {
                 using (var image=RenderResult())
                 using (var dialog=new RedactionWindow(image)) dialog.ShowDialog(this);

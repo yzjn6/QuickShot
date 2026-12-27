@@ -11,35 +11,15 @@ namespace QuickShot
         void BeginScroll()
         {
             if (scroll!=null || GestureBusy || !_selected || _returnPng || applyEdit!=null) return;
-            if (_shapes.Count>0 || _textBox!=null)
-            {
-                MessageBox.Show(this,"长截图会重新采集原窗口，请先保存标注或撤销后再开始。","长截图");
-                return;
-            }
-            {
-                bool? horizontal=null;
-                using (var choice=new Form { Text="长截图",FormBorderStyle=FormBorderStyle.FixedDialog,
-                    MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(260,76) })
-                {
-                    foreach (bool axis in new[] { false,true })
-                    {
-                        bool selected=axis;
-                        var button=new Button { Text=axis?"横向 →":"纵向 ↓",Left=axis?136:14,Top=18,Width=110,Height=38 };
-                        button.Click+=delegate { horizontal=selected; choice.Close(); };
-                        choice.Controls.Add(button);
-                    }
-                    choice.ShowDialog(this);
-                }
-                if (!horizontal.HasValue) return;
-                StartScroll(horizontal.Value);
-            }
+            if (_textBox!=null) CommitText();
+            StartScroll((ModifierKeys & Keys.Shift)!=0);
         }
 
         internal void StartScroll(bool horizontal)
         {
             if (_sel.Width<32 || _sel.Height<32 || (long)_sel.Width*_sel.Height>16000000)
             {
-                MessageBox.Show(this,"请选择至少 32 × 32 且不超过 1600 万像素的区域。","长截图");
+                InlineHint("请框选至少 32 × 32 且不超过 1600 万像素的区域");
                 return;
             }
             Hide();
@@ -56,7 +36,7 @@ namespace QuickShot
                     bool done=scroll.Finished;
                     scroll=null;
                     if (IsDisposed || Disposing) return;
-                    if (done) Quit();
+                    if (done && _shapes.Count==0 && _past.Count==0) Quit();
                     else { Show(); Activate(); }
                 };
                 scroll.Show();
@@ -65,7 +45,7 @@ namespace QuickShot
             {
                 if (scroll!=null) { scroll.Dispose(); scroll=null; }
                 Show();
-                MessageBox.Show(this,ex.Message,"长截图");
+                InlineHint(ex.Message);
             }
         }
     }
