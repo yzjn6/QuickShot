@@ -225,7 +225,7 @@ namespace QuickShot
 
         void Capture() { CaptureArea(Rectangle.Empty); }
 
-        void CaptureArea(Rectangle area)
+        void CaptureArea(Rectangle area,CaptureRecipe recipe=null)
         {
             if (stopping) return;
             if (countdown != null) countdown.Close();
@@ -236,6 +236,7 @@ namespace QuickShot
             {
                 DwmFlush();
                 active = create();
+                active.Recipe=recipe==null?null:recipe.Snapshot();
                 active.Pin = pins.Add;
                 active.LivePin = pins.AddLive;
                 active.History = history;

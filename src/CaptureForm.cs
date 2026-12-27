@@ -1473,6 +1473,7 @@ namespace QuickShot
             LayoutToolbar();
             Controls.Add(_toolbar);
             _toolbar.BringToFront();
+            ScheduleRecipe();
             ScanSelection();
             Focus();
         }
@@ -1586,6 +1587,12 @@ namespace QuickShot
             textAction=done;
             done.Primary = true;
             done.Text = applyEdit != null ? "应用" : _returnPng ? "插入" : "复制";
+            if (Recipe!=null)
+            {
+                done.Text="执行";
+                done.AccessibleName=Recipe.Name+" · "+Recipe.Summary();
+                _tip.SetToolTip(done,done.AccessibleName);
+            }
             done.Width = bs * 2;
             bar.Controls.Add(done);
 
@@ -2004,6 +2011,7 @@ namespace QuickShot
 
         void CopyAndQuit(bool clipboardOnly = false)
         {
+            if (Recipe!=null && !clipboardOnly) { RunRecipe(); return; }
             if (applyEdit != null && !clipboardOnly) { PinSelection(); return; }
             if (_textBox!=null) CommitText();
             using (Bitmap bmp = RenderResult())

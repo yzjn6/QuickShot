@@ -99,7 +99,7 @@ namespace QuickShot
             if (textStart<0) return;
             textStart=-1;
             if (pendingText!=null) { imageText=pendingText; pendingText=null; }
-            if (textAction!=null && !textAction.IsDisposed) textAction.Text=_returnPng?"插入":"复制";
+            if (textAction!=null && !textAction.IsDisposed) textAction.Text=Recipe!=null?"执行":_returnPng?"插入":"复制";
             Invalidate();
         }
 
@@ -116,6 +116,7 @@ namespace QuickShot
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            ScheduleRecipe();
             ScanSelection();
         }
 
@@ -123,7 +124,7 @@ namespace QuickShot
 
         void ScanSelection()
         {
-            if (!Visible || !_selected || mask!=null || applyEdit!=null || _sel==scannedArea) return;
+            if ((Recipe!=null && !Recipe.Edit) || !Visible || !_selected || mask!=null || applyEdit!=null || _sel==scannedArea) return;
             StopScan();
             scannedArea=_sel;
             scanDelay=new System.Windows.Forms.Timer { Interval=150 };

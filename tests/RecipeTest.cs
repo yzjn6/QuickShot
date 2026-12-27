@@ -1,13 +1,23 @@
 ﻿using System;
 using System.IO;
+using System.Drawing;
+using System.Windows.Forms;
 using System.Threading.Tasks;
 namespace QuickShot
 {
+    internal sealed partial class CaptureForm
+    {
+        internal void ConfirmRecipeTest() { CopyAndQuit(); }
+    }
     static class RecipeTest
     {
         [STAThread]
         static int Main()
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException+=delegate(object sender,System.Threading.ThreadExceptionEventArgs e) {
+                Console.Error.WriteLine(e.Exception.Message+e.Exception.StackTrace); Environment.Exit(91);
+            };
             string folder=Path.Combine(Path.GetTempPath(),"QuickShot-actions-"+Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             try
@@ -38,6 +48,38 @@ namespace QuickShot
                 run.Execute(op,delegate {},()=>false).GetAwaiter().GetResult();
                 if(!run.Complete || saves!=1 || pins!=1 || copies!=2 || run.Failure!=null)return 6;
                 Console.WriteLine("action round trip, allowlist, clipboard conflict, snapshot and exact retry ok");
+                File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
+                foreach (bool edit in new[] { false,true })
+                {
+                    var image=new Bitmap(760,360);
+                    using (var g=Graphics.FromImage(image)) g.Clear(Color.Coral);
+                    using (var form=new CaptureForm(image,new Rectangle(0,0,760,360),false,folder))
+                    using (var timer=new Timer { Interval=5000 })
+                    {
+                        int delivered=0;
+                        bool expired=false;
+                        form.Recipe=new CaptureRecipe { Name="保存并贴图",Edit=edit,Steps={OutputStep.QuickSave,OutputStep.Pin} };
+                        form.Pin=delegate(PinDocument doc) {
+                            using (doc)
+                            {
+                                var files=Directory.GetFiles(folder,"*.png");
+                                if (files.Length!=1) return;
+                                using(var saved=new Bitmap(files[0]))
+                                    if(saved.Size==doc.Image.Size && saved.Width==200 &&
+                                        saved.GetPixel(20,20).ToArgb()==Color.Coral.ToArgb() &&
+                                        saved.GetPixel(20,20)==doc.Image.GetPixel(20,20)) delivered++;
+                                File.Delete(files[0]);
+                            }
+                        };
+                        form.SelectRegion(new Rectangle(20,30,200,140));
+                        if (edit) form.Shown+=delegate { form.BeginInvoke(new Action(form.ConfirmRecipeTest)); };
+                        timer.Tick+=delegate { expired=true; form.Close(); };
+                        timer.Start();
+                        form.ShowDialog();
+                        if (expired || delivered!=1) return 7;
+                    }
+                }
+                Console.WriteLine("automatic and confirmed capture save and pin identical pixels once");
                 return 0;
             }
             finally { Directory.Delete(folder,true); }
