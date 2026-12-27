@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace QuickShot
 {
-    internal sealed class TableWindow : Form
+    internal sealed partial class TableWindow : Form
     {
         internal readonly DataGridView Grid=new DataGridView {
             Dock=DockStyle.Fill,AllowUserToAddRows=false,AllowUserToDeleteRows=false,
@@ -50,6 +50,7 @@ namespace QuickShot
             Grid.CurrentCellChanged+=delegate { preview.Invalidate(); };
             Button("合并选区",Merge);
             Button("取消合并",Unmerge);
+            Button("导出 XLSX",delegate { Save("Excel 工作簿|*.xlsx",Xlsx); });
             Button("导出 CSV",delegate { Save("CSV 文件|*.csv",Csv); });
             RefreshSpans();
         }

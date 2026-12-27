@@ -12,7 +12,7 @@ namespace QuickShot
             return new RecognizedLine { Text=text,Bounds=new Rectangle(x,y,55,30) };
         }
         [STAThread]
-        static int Main()
+        static int Main(string[] args)
         {
             using(var image=new Bitmap(761,341))
             using(var font=new Font("Microsoft YaHei",23))
@@ -54,6 +54,8 @@ namespace QuickShot
                     editor.Csv(stream);
                     string csv=System.Text.Encoding.UTF8.GetString(stream.ToArray());
                     if(!csv.Contains("\"'=1+1\"") || !csv.Contains("含逗号,和\"\"引号\"\""))return 8;
+                    editor.Grid[0,1].Value="007";
+                    using(var file=System.IO.File.Create(args[0]))editor.Xlsx(file);
                     Console.WriteLine("table editor, merge corrections, CSV quoting and formula safety ok");
                 }
                 using(var g=Graphics.FromImage(image))g.Clear(Color.White);
