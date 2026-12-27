@@ -913,7 +913,7 @@ namespace QuickShot
                 }
                 if (_active!=null) { ClearSelection(); return; }
                 if (CanFallBackToDrag()) { EnterDragMode(); Invalidate(); return; }
-                if (_selected) { BackToViewing(); return; }
+                if (_selected) { RequestDiscard(false); return; }
                 Quit();
                 return;
             }
@@ -1194,7 +1194,7 @@ namespace QuickShot
             {
                 if (_active!=null) { ClearSelection(); return; }
                 if (CanFallBackToDrag()) { EnterDragMode(); Invalidate(); return; }
-                if (_selected) { BackToViewing(); return; }
+                if (_selected) { RequestDiscard(false); return; }
                 Quit();
             }
             else if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Return)
@@ -1543,7 +1543,7 @@ namespace QuickShot
                 IconButton copy = MakeActionButton(Symbol.Copy, "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
                 bar.Controls.Add(copy);
             }
-            bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
+            bar.Controls.Add(MakeActionButton(Symbol.Close, "退出截图", delegate { RequestDiscard(true); }));
             IconButton done = MakeActionButton(Symbol.Done, applyEdit != null ? "应用标注 (Enter)" : _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); });
             done.Primary = true;
             done.Text = applyEdit != null ? "应用" : _returnPng ? "插入" : "复制";
@@ -1586,6 +1586,30 @@ namespace QuickShot
         {
             if (_toolBtns == null || _toolBtns.Count == 0) { _pointerTool=_tool = ToolKind.Drag; _toolActive = true; return; }
             ApplyTool(ToolKind.Drag, _toolBtns[0]);
+        }
+
+        ContextMenuStrip DiscardMenu(bool exit)
+        {
+            var menu = new ContextMenuStrip { ShowImageMargin = false, BackColor = Theme.Bg, ForeColor = Theme.Icon };
+            menu.Items.Add("继续编辑", null, delegate { Focus(); });
+            menu.Items.Add(exit ? "放弃修改并退出" : "清除标注并重新框选", null, delegate {
+                if (exit) Quit();
+                else BackToViewing();
+            });
+            return menu;
+        }
+
+        void RequestDiscard(bool exit)
+        {
+            if (_shapes.Count == 0 && _past.Count == 0 && _textBox == null)
+            {
+                if (exit) Quit();
+                else BackToViewing();
+                return;
+            }
+            var menu = DiscardMenu(exit || applyEdit != null);
+            menu.Closed += delegate { if (IsHandleCreated) BeginInvoke(new Action(menu.Dispose)); };
+            menu.Show(this, PointToClient(MousePosition));
         }
 
         void BackToViewing()

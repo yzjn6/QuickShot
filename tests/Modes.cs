@@ -87,6 +87,13 @@ namespace QuickShot {
     }
     lens.IncludeLayers=false;
     using(var plain=f.RenderResult())if(plain.GetPixel(380,140).B!=255)return "fail:layer toggle";
+    using(var menu=f.DiscardMenu(false)){
+     int count=f._shapes.Count;
+     menu.Items[0].PerformClick();
+     if(count==0 || f._shapes.Count!=count || !f._selected)return "fail:keep";
+     menu.Items[1].PerformClick();
+     if(f._selected || f._shapes.Count!=0)return "fail:discard";
+    }
     return "ok";
    }
   }
