@@ -60,6 +60,7 @@ namespace QuickShot
         [DataMember] internal int Version = 1;
         [DataMember] internal Guid Id = Guid.NewGuid();
         [DataMember] internal DateTime Created = DateTime.UtcNow;
+        [DataMember] internal CaptureRegion Region;
         [DataMember] internal string Action;
         [DataMember] internal string ExportPath;
         [DataMember] internal int X, Y, Width, Height;
@@ -132,7 +133,13 @@ namespace QuickShot
             return entries;
         }
 
-        internal void Record(PinDocument document, string action, string path)
+        internal CaptureRegion LastRegion()
+        {
+            foreach (var item in Entries()) if (item.Region != null) return item.Region;
+            return null;
+        }
+
+        internal void Record(PinDocument document, string action, string path, CaptureRegion region = null)
         {
             if (!CanRecord) return;
             if (!Directory.Exists(root))
@@ -145,7 +152,7 @@ namespace QuickShot
                 Directory.CreateDirectory(root, security);
             }
             var area = document.Area;
-            var entry = new HistoryEntry { Action=action, ExportPath=path, X=area.X, Y=area.Y, Width=area.Width,
+            var entry = new HistoryEntry { Region=region, Action=action, ExportPath=path, X=area.X, Y=area.Y, Width=area.Width,
                 Height=area.Height, Editable=Options.Editable && document.Original != null };
             try
             {

@@ -1701,7 +1701,7 @@ namespace QuickShot
                 bool editable = History.Options.Editable && _shapes.Count > 0 && _textBox == null;
                 using (var snapshot = new PinDocument((Bitmap)image.Clone(), _sel,
                     editable ? _screen.Clone(crop, _screen.PixelFormat) : null, editable ? _shapes : null))
-                    History.Record(snapshot, action, path);
+                    History.Record(snapshot, action, path, CaptureRegion.Create(_sel));
             }
             catch { if (HistoryFailed != null) HistoryFailed(); }
         }

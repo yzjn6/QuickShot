@@ -17,7 +17,7 @@ namespace QuickShot
         readonly FlowLayoutPanel bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
         List<HistoryEntry> items;
 
-        internal HistoryWindow(HistoryStore store, PinWorkspace pins)
+        internal HistoryWindow(HistoryStore store, PinWorkspace pins, Action<CaptureRegion> recapture = null)
         {
             this.store = store;
             this.pins = pins;
@@ -46,6 +46,11 @@ namespace QuickShot
             });
             ButtonFor("贴图", delegate(HistoryEntry item) { pins.Add(store.Load(item.Id)); });
             ButtonFor("编辑", Edit);
+            if (recapture != null) ButtonFor("重截", delegate(HistoryEntry item) {
+                if (item.Region == null) throw new InvalidOperationException("这条记录没有屏幕区域。");
+                Hide();
+                recapture(item.Region);
+            });
             ButtonFor("打开目录", delegate(HistoryEntry item) {
                 if (string.IsNullOrEmpty(item.ExportPath) || !File.Exists(item.ExportPath)) throw new IOException("没有可用的导出文件。");
                 System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + item.ExportPath.Replace("\"","") + "\"");

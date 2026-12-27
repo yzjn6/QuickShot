@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace QuickShot
 {
-    internal sealed class QuickShotContext : ApplicationContext
+    internal sealed partial class QuickShotContext : ApplicationContext
     {
         readonly Control dispatcher = new Control();
         readonly ContextMenuStrip menu = new ContextMenuStrip();
@@ -69,8 +69,9 @@ namespace QuickShot
             menu.Items.Add("截图", null, delegate { dispatcher.BeginInvoke(new Action(Capture)); });
             string folder = factory == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickShot") : Path.Combine(Path.GetTempPath(), name);
             history = new HistoryStore(folder);
+            AttachRegions();
             menu.Items.Add("历史记录", null, delegate {
-                if (historyWindow == null || historyWindow.IsDisposed) historyWindow = new HistoryWindow(history, pins);
+                if (historyWindow == null || historyWindow.IsDisposed) historyWindow = new HistoryWindow(history, pins, Recapture);
                 historyWindow.Show();
                 if (historyWindow.WindowState == FormWindowState.Minimized) historyWindow.WindowState = FormWindowState.Normal;
                 historyWindow.Activate();
@@ -144,17 +145,21 @@ namespace QuickShot
             }
         }
 
-        void Capture()
+        void Capture() { CaptureArea(Rectangle.Empty); }
+
+        void CaptureArea(Rectangle area)
         {
             if (stopping) return;
             if (active != null) { active.Activate(); return; }
             try
             {
+                DwmFlush();
                 active = create();
                 active.Pin = pins.Add;
                 active.History = history;
                 active.HistoryFailed = delegate { tray.ShowBalloonTip(3000, "截图操作已完成", "无法写入历史记录。", ToolTipIcon.Warning); };
                 active.FormClosed += delegate { active = null; };
+                if (!area.IsEmpty) active.SelectRegion(area);
                 active.Show();
             }
             catch (Exception ex)

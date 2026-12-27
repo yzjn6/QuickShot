@@ -17,7 +17,15 @@ namespace QuickShot
                 store.Record(doc, "private", null);
                 if (Directory.Exists(folder)) return 1;
                 store.Sensitive = false;
-                store.Record(doc, "copy", null);
+                var screen = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+                store.Record(doc, "copy", null, CaptureRegion.Create(screen));
+                var saved = new HistoryStore(folder).LastRegion();
+                if (saved.Resolve() != screen) return 9;
+                saved.Layout += "changed";
+                if (!saved.Resolve().IsEmpty) return 10;
+                saved = CaptureRegion.Create(screen);
+                saved.X = int.MaxValue;
+                if (!saved.Resolve().IsEmpty) return 11;
                 var first = store.Entries()[0];
                 using (var pins = new PinWorkspace())
                 using (var view = new HistoryWindow(store, pins))
