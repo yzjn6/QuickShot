@@ -22,3 +22,9 @@ dotnet build -c Release -p:UseInstalledFramework=true
 ~~~
 
 宿主检查覆盖同一热键冲突、释放与读取、无效管道消息、重复激活、关闭后重开。文件检查覆盖中文目录、原子替换、防覆盖及快速保存重名。输出检查通过独立测试入口调用 CaptureForm 的生产输出方法，校验取消零字节、PNG 长宽、校验和及解压像素，不代表真实聊天客户端联调。
+
+## 一键回归
+
+在 Windows 交互式桌面运行 `./tests/run-all.ps1`。首次构建需 .NET 8 SDK 从 NuGet 还原 ZXing.Net 0.16.11。Windows 识别接口引用系统 WinMetadata，OCR 回归使用简体中文和英语（美国）语言包。系统语言缺失时，请先在 Windows 语言选项安装文字识别。发布时随附 third-party/Apache-2.0.txt。
+
+脚本分别运行 csc 与 SDK 构建、自检、Review 检查和所有 check-*.ps1 专项脚本。贴图检查会创建重叠的真实窗口并检查系统命中，运行时请避免其他置顶窗口遮挡。OCR、历史、贴图、工程和条码测试仅使用合成样本。真实多屏硬件、输入法、聊天客户端、长时间稳定性仍需另行验收。

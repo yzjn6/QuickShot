@@ -71,12 +71,18 @@ namespace QuickShot
                 using (var lower = new Form { StartPosition = FormStartPosition.Manual, Bounds = pin.Bounds,
                     FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false })
                 {
+                    lower.TopMost = true;
                     lower.Show();
+                    pin.Pinned = false;
+                    pin.Pinned = true;
                     pin.BringToFront();
                     Point point = pin.PointToScreen(new Point(120, 100));
                     if (WindowFromPoint(point) != pin.Handle) return 11;
                     pin.PassThrough = true;
-                    if (WindowFromPoint(point) != lower.Handle) return 12;
+                    if (WindowFromPoint(point) != lower.Handle) {
+                        Console.WriteLine("hit={0}, pin={1}, lower={2}", WindowFromPoint(point), pin.Handle, lower.Handle);
+                        return 12;
+                    }
                     workspace.DisablePassThrough();
                     if (WindowFromPoint(point) != pin.Handle) return 13;
                 }
