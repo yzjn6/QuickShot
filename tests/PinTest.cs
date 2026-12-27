@@ -136,6 +136,17 @@ namespace QuickShot
                     if(code.GetPixel(1,1).R>50 || code.Height<=60)return 33;
                 try { PinCards.Render(new string('x',32001)); return 34; }
                 catch(InvalidDataException) {}
+                string sample=System.IO.Path.GetTempFileName();
+                try
+                {
+                    File.WriteAllText(sample,"fixture");
+                    using(File.Open(sample,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+                        workspace.Import(new DataObject(DataFormats.FileDrop,new[] { sample }));
+                    var fileCard=((PinWindow)Application.OpenForms[4]).Document;
+                    if(!fileCard.Sensitive || fileCard.SourceFile!=sample || fileCard.Image.Height<65)return 35;
+                }
+                finally { File.Delete(sample); }
+                Console.WriteLine("locked file metadata and path ok");
                 Console.WriteLine("literal URL, code, RGB, hex, size limit and private text cards ok");
             }
             Guid id;

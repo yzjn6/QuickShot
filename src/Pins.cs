@@ -10,7 +10,7 @@ namespace QuickShot
     {
         internal Guid Id = Guid.NewGuid();
         internal bool Sensitive;
-        internal string SourceText;
+        internal string SourceText,SourceFile;
         internal string Group="默认";
         internal readonly Bitmap Image;
         internal readonly Bitmap Original;
@@ -139,6 +139,23 @@ namespace QuickShot
             top.CheckedChanged += delegate { TopMost = top.Checked; };
 
 
+            if(document.SourceFile!=null)
+            {
+                menu.Items.Add("复制文件路径",null,delegate {
+                    try { Clipboard.SetText(Document.SourceFile); }
+                    catch { MessageBox.Show(this,"无法写入剪贴板。"); }
+                });
+                menu.Items.Add("在文件夹中定位",null,delegate {
+                    if(!System.IO.File.Exists(Document.SourceFile))
+                    { MessageBox.Show(this,"文件已移动、删除或无法访问。"); return; }
+                    try
+                    {
+                        string explorer=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
+                        System.Diagnostics.Process.Start(explorer,"/select,\""+Document.SourceFile+"\"");
+                    }
+                    catch { MessageBox.Show(this,"无法定位文件。"); }
+                });
+            }
             if(document.SourceText!=null)menu.Items.Add("复制原文",null,delegate {
                 try { Clipboard.SetText(Document.SourceText); }
                 catch { MessageBox.Show(this,"无法写入剪贴板。"); }

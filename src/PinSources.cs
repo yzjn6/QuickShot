@@ -18,6 +18,14 @@ namespace QuickShot
         internal void AttachSources(ContextMenuStrip menu)
         {
             menu.Items.Add("从剪贴板贴图", null, delegate { ImportClipboard(); });
+            menu.Items.Add("本地文件卡…",null,delegate {
+                using(var dialog=new OpenFileDialog { Multiselect=true,RestoreDirectory=true,Filter="文件|*.*" })
+                {
+                    if(dialog.ShowDialog()!=DialogResult.OK)return;
+                    try { OpenFiles(dialog.FileNames,true); }
+                    catch(Exception ex) { MessageBox.Show(ex.Message,"无法创建文件卡"); }
+                }
+            });
             menu.Items.Add("打开图片贴图…", null, delegate {
                 using (var dialog = new OpenFileDialog { Filter = Filter, Multiselect = true, RestoreDirectory = true })
                 {
@@ -60,17 +68,24 @@ namespace QuickShot
             throw new InvalidDataException("未找到可贴图的图片、文件或文本。");
         }
 
-        bool OpenFiles(string[] files)
+        bool OpenFiles(string[] files,bool cards=false)
         {
             int opened = 0;
             foreach (string file in files)
             {
                 if (string.IsNullOrEmpty(file) || file.Length < 3 || file[1] != ':' || file[2] != '\\') continue;
-                switch (Path.GetExtension(file).ToLowerInvariant())
+                switch (cards ? "" : Path.GetExtension(file).ToLowerInvariant())
                 {
                     case ".jpg": case ".jpeg": case ".bmp": case ".png":
                     case ".tif": case ".tiff": case ".gif": break;
-                    default: continue;
+                    default:
+                        var info=new FileInfo(file);
+                        if(!info.Exists)continue;
+                        string caption=info.Name+"\r\n"+info.Length.ToString("N0")+" 字节\r\n"+
+                            info.LastWriteTime.ToString("yyyy-MM-dd HH:mm");
+                        Place(PinCards.Render(caption),null,info.FullName);
+                        opened++;
+                        continue;
                 }
                 using (var input = File.OpenRead(file))
                 using (var image = Image.FromStream(input, false, true))
@@ -84,7 +99,7 @@ namespace QuickShot
             return opened != 0;
         }
 
-        void Place(Bitmap bitmap,string text=null)
+        void Place(Bitmap bitmap,string text=null,string file=null)
         {
             try
             {
@@ -93,7 +108,7 @@ namespace QuickShot
                 int x = Math.Max(0, (work.Width - bitmap.Width) / 2 + offset);
                 int y = Math.Max(0, (work.Height - bitmap.Height) / 2 + offset);
                 var area = new Rectangle(work.Left + x, work.Top + y, bitmap.Width, bitmap.Height);
-                Add(new PinDocument(bitmap, area, null, null) { SourceText=text, Sensitive=text!=null });
+                Add(new PinDocument(bitmap, area, null, null) { SourceText=text, SourceFile=file, Sensitive=text!=null || file!=null });
             }
             catch { bitmap.Dispose(); throw; }
         }
