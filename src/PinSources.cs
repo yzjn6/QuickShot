@@ -9,12 +9,15 @@ namespace QuickShot
     {
         const string Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff";
 
+        internal void ImportClipboard()
+        {
+            try { Import(Clipboard.GetDataObject()); }
+            catch (Exception ex) { MessageBox.Show(ex.Message, "无法从剪贴板贴图"); }
+        }
+
         internal void AttachSources(ContextMenuStrip menu)
         {
-            menu.Items.Add("从剪贴板贴图", null, delegate {
-                try { Import(Clipboard.GetDataObject()); }
-                catch (Exception ex) { MessageBox.Show(ex.Message, "无法从剪贴板贴图"); }
-            });
+            menu.Items.Add("从剪贴板贴图", null, delegate { ImportClipboard(); });
             menu.Items.Add("打开图片贴图…", null, delegate {
                 using (var dialog = new OpenFileDialog { Filter = Filter, Multiselect = true, RestoreDirectory = true })
                 {

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -18,6 +18,15 @@ namespace QuickShot
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w,out Bounds rect);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w,int key,out Bounds rect,int size);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w,int key,out int flag,int size);
+
+        internal static Rectangle ForegroundArea()
+        {
+            IntPtr window=Native.GetForegroundWindow();
+            Bounds b;
+            if (window==IntPtr.Zero || window==GetShellWindow() || IsIconic(window) ||
+                (DwmGetWindowAttribute(window,9,out b,16)!=0 && !GetWindowRect(window,out b))) return Rectangle.Empty;
+            return Rectangle.Intersect(System.Windows.Forms.SystemInformation.VirtualScreen,Rectangle.FromLTRB(b.Left,b.Top,b.Right,b.Bottom));
+        }
 
         internal static List<Rectangle> Snapshot(Rectangle desktop)
         {

@@ -17,9 +17,13 @@ namespace QuickShot
         int id;
         internal Keys Current { get; private set; }
 
-        internal CaptureKey(string folder, Action action)
+        readonly string title;
+        readonly Keys preset;
+        internal CaptureKey(string folder, Action action, string name="capture", string title="截图", Keys preset=Keys.Control|Keys.D1)
         {
-            file = Path.Combine(folder, "capture-key.v1");
+            this.title=title;
+            this.preset=preset;
+            file = Path.Combine(folder, name+"-key.v1");
             capture = action;
             CreateHandle(new CreateParams { Parent = new IntPtr(-3) });
         }
@@ -91,34 +95,47 @@ namespace QuickShot
             else base.WndProc(ref m);
         }
 
-        internal Form Settings()
+        internal Form Settings(params CaptureKey[] others)
         {
-            var form = new Form { Text = "QuickShot 设置", StartPosition = FormStartPosition.CenterScreen,
-                FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                ClientSize = new System.Drawing.Size(460, 154), AutoScaleMode = AutoScaleMode.Dpi };
-            var input = new TextBox { Left = 132, Top = 18, Width = 300, ReadOnly = true };
-            var error = new Label { Left = 20, Top = 56, Width = 424, Height = 40, ForeColor = System.Drawing.Color.Firebrick };
-            Keys pending = Current;
-            Action<Keys> set = value => {
-                pending = value;
-                input.Text = value == Keys.None ? "未设置（按下组合键）" : new KeysConverter().ConvertToString(value);
-                error.Text = "";
+            var form=new Form { Text="QuickShot 设置 · 全局快捷键", StartPosition=FormStartPosition.CenterScreen,
+                AutoScaleMode=AutoScaleMode.Dpi, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false,
+                MinimizeBox=false, ClientSize=new System.Drawing.Size(610,90+others.Length*52) };
+            var status=new Label { Left=16,Top=62+others.Length*52,Width=580,Height=24 };
+            form.Controls.Add(status);
+            AddRow(form,status,15);
+            for (int i=0;i<others.Length;i++) others[i].AddRow(form,status,15+(i+1)*52);
+            return form;
+        }
+
+        void AddRow(Form form,Label status,int y)
+        {
+            var field=new TextBox { Left=144,Top=y+3,Width=194,ReadOnly=true };
+            var suggest=new Button { Left=346,Top=y,Width=96,Height=30,Text=preset==Keys.None?"无预设":"Ctrl+"+((int)(preset&Keys.KeyCode)-(int)Keys.D0),Enabled=preset!=Keys.None };
+            var clear=new Button { Left=448,Top=y,Width=65,Height=30,Text="清空" };
+            var save=new Button { Left=520,Top=y,Width=72,Height=30,Text="应用" };
+            Keys pending=Current;
+            Action<Keys> set=value=>{
+                pending=value;
+                field.Text=value==Keys.None ? "未设置" : new KeysConverter().ConvertToString(value);
+                status.Text="";
+                save.Enabled=pending!=Current;
+            };
+            field.KeyDown+=delegate(object sender,KeyEventArgs e) {
+                if (e.KeyCode==Keys.Tab || e.KeyCode==Keys.Escape) return;
+                e.SuppressKeyPress=true;
+                if (e.KeyCode==Keys.Delete || e.KeyCode==Keys.Back) set(Keys.None);
+                else if (e.KeyCode!=Keys.ControlKey && e.KeyCode!=Keys.Menu && e.KeyCode!=Keys.ShiftKey) set(e.KeyData);
+            };
+            suggest.Click+=delegate { set(preset); };
+            clear.Click+=delegate { set(Keys.None); };
+            save.Click+=delegate {
+                string error=Apply(pending,true);
+                status.ForeColor=error==null?System.Drawing.Color.DarkGreen:System.Drawing.Color.Firebrick;
+                status.Text=title+" · "+(error??"已应用");
+                save.Enabled=error!=null;
             };
             set(Current);
-            input.KeyDown += delegate(object sender, KeyEventArgs e) {
-                if (e.KeyCode == Keys.Tab || e.KeyCode == Keys.Escape) return;
-                e.SuppressKeyPress = true;
-                if (e.KeyCode != Keys.ControlKey && e.KeyCode != Keys.Menu && e.KeyCode != Keys.ShiftKey)
-                    set(e.KeyData);
-            };
-            var preset = new Button { Left = 20, Top = 102, Width = 110, Height = 30, Text = "预设 Ctrl+1" };
-            var clear = new Button { Left = 140, Top = 102, Width = 118, Height = 30, Text = "清空并恢复默认" };
-            var save = new Button { Left = 352, Top = 102, Width = 80, Height = 30, Text = "保存" };
-            preset.Click += delegate { set(Keys.Control | Keys.D1); };
-            clear.Click += delegate { set(Keys.None); };
-            save.Click += delegate { error.Text = Apply(pending, true); if (error.Text.Length == 0) form.Close(); };
-            form.Controls.AddRange(new Control[] { input, new Label { Text = "截图（全局）", Left = 20, Top = 21 }, error, preset, clear, save });
-            return form;
+            form.Controls.AddRange(new Control[] { new Label { Left=16,Top=y+6,Width=124,Text=title }, field,suggest,clear,save });
         }
 
         public void Dispose()

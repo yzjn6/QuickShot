@@ -19,6 +19,7 @@ namespace QuickShot
         volatile bool stopping;
         readonly Func<CaptureForm> create;
         readonly CaptureKey key;
+        readonly CaptureKey[] extraKeys;
         readonly HistoryStore history;
         readonly AutoArchive archive;
         HistoryWindow historyWindow;
@@ -102,8 +103,15 @@ namespace QuickShot
             };
             menu.Items.Add(include);
             key = new CaptureKey(folder, Capture);
+            extraKeys = new[] {
+                new CaptureKey(folder,pins.ImportClipboard,"pin","剪贴板贴图",Keys.Control|Keys.D2),
+                new CaptureKey(folder,pins.Restore,"restore","恢复最近贴图",Keys.Control|Keys.D3),
+                new CaptureKey(folder,delegate { CaptureArea(SystemInformation.VirtualScreen); },"desktop","全部屏幕",Keys.None),
+                new CaptureKey(folder,delegate { CaptureArea(WindowTargets.ForegroundArea()); },"window","活动窗口",Keys.None),
+                new CaptureKey(folder,delegate { Recapture(history.LastRegion()); },"last","上次区域",Keys.None)
+            };
             menu.Items.Add("设置", null, delegate {
-                if (settings == null || settings.IsDisposed) settings = key.Settings();
+                if (settings == null || settings.IsDisposed) settings = key.Settings(extraKeys);
                 settings.Show();
                 settings.Activate();
             });
@@ -148,7 +156,12 @@ namespace QuickShot
             pins.AttachSession(menu, folder, tray);
             menu.Items.Add(exit);
             string warning = key.Load();
-            if (warning != null) tray.ShowBalloonTip(3000, "截图快捷键未启用", warning, ToolTipIcon.Warning);
+            foreach (var binding in extraKeys)
+            {
+                string problem=binding.Load();
+                if (problem!=null) warning=problem;
+            }
+            if (warning != null) tray.ShowBalloonTip(3000, "部分全局快捷键未启用", warning, ToolTipIcon.Warning);
             new Thread(Listen) { IsBackground = true }.Start();
         }
 
@@ -227,6 +240,7 @@ namespace QuickShot
                 if (historyWindow != null) historyWindow.Dispose();
                 if (settings != null) settings.Dispose();
                 key.Dispose();
+                foreach (var binding in extraKeys) binding.Dispose();
                 if (active != null) active.Close();
                 archive.Dispose();
                 pins.Dispose();

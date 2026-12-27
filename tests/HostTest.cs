@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.IO.Pipes;
 using System.Drawing;
@@ -21,7 +21,15 @@ namespace QuickShot
                 {
                     if (first.Apply(combo, true) != null || other.Apply(combo, false) == null) return 2;
                     if (first.Apply(Keys.A, true) == null || first.Current != combo) return 3;
-                    using (var dialog = first.Settings()) dialog.CreateControl();
+                    using (var pin=new CaptureKey(folder,delegate {}, "pin","剪贴板贴图", Keys.Control|Keys.D2))
+                    using (var dialog=first.Settings(pin))
+                    {
+                        dialog.CreateControl();
+                        if (pin.Load()!=null || pin.Current!=Keys.None) return 6;
+                        if (pin.Apply(combo,true)==null || pin.Current!=Keys.None) return 7;
+                        if (pin.Apply(Keys.Control|Keys.Shift|Keys.Alt|Keys.F8,true)!=null) return 8;
+                        if (first.Current!=combo || pin.Apply(Keys.None,true)!=null) return 9;
+                    }
                 }
                 if (other.Load() != null || other.Current != combo) return 4;
                 if (other.Apply(Keys.None, true) != null || other.Current != Keys.None) return 5;
