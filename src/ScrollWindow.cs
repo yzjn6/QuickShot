@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace QuickShot
 {
-    internal sealed class ScrollTarget
+    internal sealed partial class ScrollTarget
     {
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
         [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flag);
@@ -104,12 +104,14 @@ namespace QuickShot
             finish=ButtonFor("完成",Finish);
             ButtonFor("分段保存",SaveParts);
             ButtonFor("取消",Close);
+            AttachAuto(horizontal);
             timer.Tick+=delegate { Sample(); };
             Shown+=delegate { RefreshPreview(); Pause(false,"请在原窗口缓慢滚动"); };
             KeyDown+=delegate(object sender,KeyEventArgs e) {
                 if (e.KeyCode==Keys.Escape) Pause(true,"已暂停");
             };
             FormClosing+=delegate(object sender,FormClosingEventArgs e) {
+                StopAuto();
                 timer.Stop();
                 closing=true;
                 if (busy) e.Cancel=true;
@@ -147,6 +149,7 @@ namespace QuickShot
 
         void Pause(bool stop,string message)
         {
+            if (stop) StopAuto();
             paused=stop;
             pause.Text=stop ? "继续" : "暂停";
             timer.Enabled=!stop;
@@ -171,6 +174,7 @@ namespace QuickShot
         async void Sample()
         {
             if (paused || busy || closing) return;
+            if (!ReadyForSample()) return;
             if (Bounds.IntersectsWith(target.Area)) { Pause(true,"请将控制栏移出选区后继续"); return; }
             busy=true;
 
@@ -187,6 +191,7 @@ namespace QuickShot
                     return;
                 }
                 moving=0;
+                if (automatic && !ContinueAuto(result)) return;
                 switch (result.Status)
                 {
                     case ScrollStatus.Added:
@@ -233,6 +238,7 @@ namespace QuickShot
         {
             if (disposing && !IsDisposed)
             {
+                StopAuto();
                 timer.Dispose();
                 if (preview.Image!=null) preview.Image.Dispose();
                 buffer.Dispose();

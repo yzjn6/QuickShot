@@ -26,7 +26,54 @@ namespace QuickShot
             return image;
         }
 
-        static void Check(bool ok,string reason) { if (!ok) throw new Exception(reason); }
+        static void Check(bool ok,string reason) { if (!ok) { Console.Error.WriteLine(reason); Environment.Exit(1); } }
+
+        sealed class WheelTarget : Form
+        {
+            internal int Down, RightCount;
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg==0x20a && m.WParam.ToInt32()==(-120<<16)) { Down++; return; }
+                if (m.Msg==0x20e && m.WParam.ToInt32()==(120<<16)) { RightCount++; return; }
+                base.WndProc(ref m);
+            }
+        }
+
+        static void Auto()
+        {
+            var mouse=new Point(165,165);
+            var work=Screen.FromPoint(mouse).Bounds;
+            using (var app=new WheelTarget { FormBorderStyle=FormBorderStyle.None, TopMost=true,
+                ShowInTaskbar=false, StartPosition=FormStartPosition.Manual,
+                Bounds=new Rectangle(Math.Max(work.Left,Math.Min(work.Right-230,mouse.X-115)),
+                    Math.Max(work.Top,Math.Min(work.Bottom-210,mouse.Y-105)),230,210) })
+            {
+                app.Show();
+                app.Refresh();
+                app.TopMost=false;
+                app.TopMost=true;
+                app.BringToFront();
+                Application.DoEvents();
+                ScrollTarget.DwmFlush();
+                var target=new ScrollTarget(app.Bounds);
+                target.Foreground=delegate { return app.Handle; };
+                target.Pointer=delegate { return target.Center; };
+                Check(target.Arm(),"target activation");
+                Console.WriteLine("buttons {0} keys {1} target {2} advance {3}", Control.MouseButtons,Control.ModifierKeys,target.Unchanged(),target.CanAdvance());
+                Check(target.Advance(false) && target.Advance(true),"explicit scroll");
+                Application.DoEvents();
+                Check(app.Down==1 && app.RightCount==1,"wheel delivery");
+                target.Pointer=delegate { return Point.Empty; };
+                Check(!target.Advance(false),"mouse takeover");
+                target.Pointer=delegate { return target.Center; };
+                target.Foreground=delegate { return IntPtr.Zero; };
+                Check(!target.Advance(false),"focus loss");
+                target.Foreground=delegate { return app.Handle; };
+                app.Width-=30;
+                Check(!target.Advance(false) && !target.Unchanged(),"stop when resized");
+                Console.WriteLine("auto scroll target, both axes, resize stop ok");
+            }
+        }
 
         static void Live()
         {
@@ -82,6 +129,8 @@ namespace QuickShot
         [STAThread]
         static void Main()
         {
+            Native.SetProcessDpiAwarenessContext(-4);
+            Auto();
             Live();
             foreach (bool horizontal in new[] { false,true })
             using (var a=Page(0,41))
