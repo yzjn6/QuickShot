@@ -53,6 +53,7 @@ namespace QuickShot
         [STAThread]
         static void Main(string[] args)
         {
+            AudioDependencies.Initialize();
             var tool=new MediaTool(args[0]);
             var token=CancellationToken.None;
             string folder=args[1];
@@ -81,6 +82,11 @@ namespace QuickShot
             }
             string list=MediaTool.Playlist(folder,parts);
             Preview(tool,list,folder);
+            string noise=Path.Combine(folder,"one.wav"), silence=Path.Combine(folder,"two.wav");
+            tool.Run("-f lavfi -i anoisesrc=duration=0.5:amplitude=0.1 -ar 44100 "+MediaTool.Quote(noise),token);
+            tool.Run("-f lavfi -i anullsrc=r=48000:cl=stereo -t 1 "+MediaTool.Quote(silence),token);
+            foreach (var part in parts) AudioMux.Mix(tool,part,new[] {noise,silence},1);
+            tool.Export(list,Path.Combine(folder,"audio.mp4"),0,2,30,128,80,true,false,token);
             foreach (string ext in new[] {".mp4",".gif",".webp"})
             {
                 string path=Path.Combine(folder,"裁剪"+ext);

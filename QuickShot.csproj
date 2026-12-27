@@ -13,7 +13,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" GeneratePathProperty="true" ExcludeAssets="runtime" />
+    <PackageReference Include="NAudio.Core" Version="2.2.1" GeneratePathProperty="true" ExcludeAssets="runtime" />
     <PackageReference Include="ZXing.Net" Version="0.16.11" GeneratePathProperty="true" ExcludeAssets="runtime" />
+    <EmbeddedResource Include="$(PkgNAudio_Core)\lib\netstandard2.0\NAudio.Core.dll" LogicalName="QuickShot.NAudio.Core.dll" />
+    <EmbeddedResource Include="$(PkgNAudio_Wasapi)\lib\netstandard2.0\NAudio.Wasapi.dll" LogicalName="QuickShot.NAudio.Wasapi.dll" />
+    <Reference Include="netstandard" />
     <EmbeddedResource Include="$(PkgZXing_Net)\lib\net48\zxing.dll" LogicalName="QuickShot.zxing.dll" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />

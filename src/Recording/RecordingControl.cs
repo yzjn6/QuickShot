@@ -68,6 +68,8 @@ namespace QuickShot
         readonly Label status=new Label { Dock=DockStyle.Top,Height=26,Padding=new Padding(6,5,0,0) };
         readonly ComboBox fps=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,Width=80 };
         readonly CheckBox pointer=new CheckBox { Text="鼠标",Width=64,Checked=true };
+        readonly CheckBox mic=new CheckBox { Text="麦克风",Width=86 };
+        readonly CheckBox system=new CheckBox { Text="系统声音",Width=110 };
         readonly Button start=new Button { Text="开始",Width=72,Height=28 };
         readonly Button stop=new Button { Text="取消",Width=72,Height=28 };
         readonly Form border=new Form { ShowInTaskbar=false,TopMost=true,StartPosition=FormStartPosition.Manual,
@@ -87,7 +89,7 @@ namespace QuickShot
             StartPosition=FormStartPosition.Manual;
             TopMost=true;
             ShowInTaskbar=false;
-            ClientSize=new Size(364,72);
+            ClientSize=new Size(364,106);
             Location=ScrollWindow.FindSpace(area,Size);
             border.Bounds=Rectangle.Inflate(area,2,2);
             var ring=new Region(border.ClientRectangle);
@@ -97,7 +99,13 @@ namespace QuickShot
             fps.Items.AddRange(new object[]{"15 fps","30 fps"});
             fps.SelectedIndex=1;
             row.Controls.AddRange(new Control[]{fps,pointer,start,stop});
+            var audio=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=32,Padding=new Padding(4,0,4,0) };
+            audio.Controls.AddRange(new Control[]{mic,system});
+            EventHandler describe=delegate { status.Text=(mic.Checked || system.Checked) ? "仅 MP4 保留所选音频 · 预览静音" : "无声录制 · 受保护内容可能无法捕获"; };
+            mic.CheckedChanged+=describe;
+            system.CheckedChanged+=describe;
             Controls.Add(row);
+            Controls.Add(audio);
             Controls.Add(status);
             status.Text="无声录制 · 受保护内容可能无法捕获";
             Shown+=delegate {
@@ -111,7 +119,7 @@ namespace QuickShot
                 if (session==null)
                 {
                     if (Bounds.IntersectsWith(area)) { status.Text="请将控制条移出选区"; return; }
-                    start.Enabled=fps.Enabled=pointer.Enabled=false;
+                    start.Enabled=fps.Enabled=pointer.Enabled=mic.Enabled=system.Enabled=false;
                     countdown.Restart();
                     timer.Start();
                     status.Text="3 秒后开始";
@@ -129,7 +137,7 @@ namespace QuickShot
                         int left=3-(int)countdown.Elapsed.TotalSeconds;
                         if (left>0) { status.Text=left+" 秒后开始"; return; }
                         countdown.Stop();
-                        session=new RecordingSession(tool,area,fps.SelectedIndex==0?15:30,pointer.Checked,folder);
+                        session=new RecordingSession(tool,area,fps.SelectedIndex==0?15:30,pointer.Checked,folder,mic.Checked,system.Checked);
                         Resume();
                     }
                     else if (session!=null && session.Running)
@@ -209,7 +217,7 @@ namespace QuickShot
                 if (session.Playlist!=null)
                 {
                     Hide();
-                    using (var preview=new RecordingPreview(tool,session.Playlist,session.Duration,folder))
+                    using (var preview=new RecordingPreview(tool,session.Playlist,session.Duration,folder,session.HasAudio))
                     {
                         preview.ShowDialog();
                         if (preview.Saved || preview.Discarded) session.Discard();

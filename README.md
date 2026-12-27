@@ -19,6 +19,8 @@
 
 托盘菜单打开“设置”可录入全局截图组合键，默认留空。选择 Ctrl+1 预设后需保存，注册冲突会保留旧键。
 
+录屏按需使用外部 FFmpeg。WASAPI 音频采集使用内嵌的 NAudio.Core 和 NAudio.Wasapi 2.2.1（© Mark Heath 2023，[MIT](third-party/NAudio-MIT.txt)）。麦克风和系统声音均默认关闭，仅 MP4 保留音频。
+
 ## 使用流程
 
 1. 首次运行进入托盘。双击托盘图标、再次运行或使用 `--capture` 截取桌面，结束后回到托盘

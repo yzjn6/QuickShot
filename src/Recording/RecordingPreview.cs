@@ -15,6 +15,7 @@ namespace QuickShot
         readonly MediaTool tool;
         readonly string playlist, settingsFolder;
         readonly double duration;
+        readonly bool hasAudio;
         readonly PictureBox preview=new PictureBox { Dock=DockStyle.Fill,BackColor=Color.Black,SizeMode=PictureBoxSizeMode.Zoom };
         readonly TrackBar timeline=new TrackBar { Dock=DockStyle.Bottom,Minimum=0,TickStyle=TickStyle.None,Height=36 };
         readonly FlowLayoutPanel actions=new FlowLayoutPanel { Dock=DockStyle.Bottom,AutoSize=true,Padding=new Padding(6) };
@@ -30,9 +31,10 @@ namespace QuickShot
         internal bool Saved { get; private set; }
         internal bool Discarded { get; private set; }
 
-        internal RecordingPreview(MediaTool tool, string list, double seconds,string settingsFolder)
+        internal RecordingPreview(MediaTool tool, string list, double seconds,string settingsFolder,bool audio=false)
         {
             this.tool=tool;
+            hasAudio=audio;
             playlist=list;
             this.settingsFolder=settingsFolder;
             duration=to=seconds;
@@ -92,7 +94,7 @@ namespace QuickShot
         void Describe()
         {
             status.Text=string.Format("  {0:0.00} / {1:0.00} 秒     导出区间 {2:0.00} – {3:0.00} 秒     {4}",
-                Position,duration,from,to,format.SelectedIndex==0?"MP4 奇数尺寸补齐到偶数":"动图不含音频");
+                Position,duration,from,to,format.SelectedIndex==0?(hasAudio?"MP4 含声音 · 预览静音":"MP4 奇数尺寸补齐到偶数"):"动图不含音频");
         }
 
         void Field(string text,Control field)
@@ -213,7 +215,7 @@ namespace QuickShot
                 foreach (Control control in actions.Controls) control.Enabled=control==cancel;
                 cancel.Visible=true;
                 timeline.Enabled=false;
-                await Task.Run(delegate { tool.Export(playlist,path,from,to,fps,palette,q,false,replace,export.Token); });
+                await Task.Run(delegate { tool.Export(playlist,path,from,to,fps,palette,q,hasAudio,replace,export.Token); });
                 Saved=true;
                 status.Text="已保存到 "+path;
             }

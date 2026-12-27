@@ -8,6 +8,10 @@ with tempfile.TemporaryDirectory(prefix="QuickShot_") as root:
         frames=len(proc.stdout.read()) // (64*36*3)
         assert proc.wait()==0 and 36<=frames<=95,frames
         print("1080 recording decoded frames", frames)
+    audio=subprocess.check_output([tool,"-v","error","-i",str(Path(root)/"audio.mp4"),"-vn","-ac","1","-ar","48000","-f","s16le","-"],timeout=10)
+    assert abs(len(audio)/96000-2)<0.05
+    assert any(audio[4800:40000]) and not any(audio[65000:85000]) and any(audio[105000:130000])
+    print("mixed audio, gaps and two-second duration verified")
     for fmt in ["gif","webp"]:
         with Image.open(Path(root)/("裁剪."+fmt)) as im:
             assert im.size == (640,360) and im.n_frames == 18, (fmt,im.size,im.n_frames)

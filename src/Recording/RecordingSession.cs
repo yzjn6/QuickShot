@@ -47,7 +47,9 @@ namespace QuickShot
         readonly MediaTool tool;
         readonly Rectangle area;
         readonly int rate;
-        readonly bool pointer;
+        readonly bool pointer, mic, system;
+        readonly List<AudioTrack> tracks=new List<AudioTrack>();
+        internal bool HasAudio { get { return mic || system; } }
         readonly string folder;
         Process process;
         CaptureJob job;
@@ -57,16 +59,18 @@ namespace QuickShot
         long completed;
         internal string Folder { get { return folder; } }
         internal bool Running { get { return process!=null; } }
-        internal bool Failed { get { return process!=null && process.HasExited; } }
+        internal bool Failed { get { return process!=null && (process.HasExited || tracks.Exists(t=>t.Failure!=null)); } }
         internal double Duration { get { return (completed+Volatile.Read(ref frames))/(double)rate; } }
         internal string Playlist { get; private set; }
         internal bool LowSpace { get { return new DriveInfo(Path.GetPathRoot(folder)).AvailableFreeSpace<128L*1024*1024; } }
 
-        internal RecordingSession(MediaTool tool, Rectangle area, int rate, bool pointer,string root)
+        internal RecordingSession(MediaTool tool, Rectangle area, int rate, bool pointer,string root,bool microphone=false,bool loopback=false)
         {
             if ((rate!=15 && rate!=30) || area.Width<16 || area.Height<16 || (long)area.Width*area.Height>9000000)
                 throw new ArgumentException("请选择至少 16 × 16、不超过 900 万像素的区域及 15/30 fps。");
             this.tool=tool;
+            mic=microphone;
+            system=loopback;
             this.area=area;
             this.rate=rate;
             this.pointer=pointer;
@@ -87,9 +91,11 @@ namespace QuickShot
             string options="-n -stats_period 0.2 -progress pipe:1 "+input+
                 " -an -c:v libx264 -preset ultrafast -tune zerolatency -crf 16 -pix_fmt yuv444p -g "+rate+
                 " -r "+rate+" -fps_mode cfr -cluster_time_limit 1000 "+MediaTool.Quote(pending);
-            process=tool.Start(options,true);
             try
             {
+                if (system) tracks.Add(new AudioTrack(true,pending+".system.wav"));
+                if (mic) tracks.Add(new AudioTrack(false,pending+".mic.wav"));
+                process=tool.Start(options,true);
                 job=new CaptureJob(process);
                 errors=process.StandardError.ReadToEndAsync();
                 process.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e) {
@@ -99,7 +105,14 @@ namespace QuickShot
                 };
                 process.BeginOutputReadLine();
             }
-            catch { MediaTool.Kill(process); Release(); throw; }
+            catch
+            {
+                if (process!=null) MediaTool.Kill(process);
+                foreach (var track in tracks) { track.Dispose(); File.Delete(track.PathName); }
+                tracks.Clear();
+                Release();
+                throw;
+            }
         }
 
         internal void Pause()
@@ -112,6 +125,12 @@ namespace QuickShot
                     try { process.StandardInput.WriteLine("q"); process.StandardInput.Flush(); }
                     catch (IOException) { }
                 }
+                Exception audioError=null;
+                foreach (var track in tracks)
+                {
+                    try { track.Dispose(); if (track.Failure!=null) audioError=track.Failure; }
+                    catch (Exception ex) { audioError=ex; }
+                }
                 if (!process.WaitForExit(8000))
                 {
                     MediaTool.Kill(process);
@@ -120,11 +139,23 @@ namespace QuickShot
                 process.WaitForExit();
                 if (process.ExitCode!=0 || frames<=0 || !File.Exists(pending))
                     throw new IOException("录制未正常完成。"+errors.Result.Trim());
+                if (HasAudio)
+                {
+                    var paths=tracks.ConvertAll(t=>t.PathName);
+                    AudioMux.Mix(tool,pending,paths,frames/(double)rate);
+                    foreach (var path in paths) File.Delete(path);
+                }
                 parts.Add(pending);
                 completed+=frames;
                 Playlist=MediaTool.Playlist(folder,parts);
+                if (audioError!=null) throw new IOException("音频采集已中断，已保留可用部分。"+audioError.Message);
             }
-            finally { Release(); }
+            finally
+            {
+                foreach (var track in tracks) try { track.Dispose(); } catch { }
+                tracks.Clear();
+                Release();
+            }
         }
 
         void Release()

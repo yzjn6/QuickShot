@@ -10,6 +10,7 @@ namespace QuickShot
         [STAThread]
         static void Main(string[] args)
         {
+            AudioDependencies.Initialize();
             Native.SetProcessDpiAwarenessContext(-4);
             var tool=new MediaTool(args[0]);
             var folder=args[1];
@@ -27,7 +28,8 @@ namespace QuickShot
                 var row=controls.Controls[0];
                 var start=(Button)row.Controls[2];
                 var stop=(Button)row.Controls[3];
-                var text=controls.Controls[1];
+                var text=controls.Controls[2];
+                foreach (CheckBox audio in controls.Controls[1].Controls) if (audio.Checked) Environment.Exit(3);
                 source.Show();
                 source.Refresh();
                 controls.Shown+=delegate { timer.Start(); start.PerformClick(); };
