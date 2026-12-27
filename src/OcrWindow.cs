@@ -22,7 +22,7 @@ namespace QuickShot
         List<RecognizedLine> lines = new List<RecognizedLine>();
         CancellationTokenSource cancel;
         List<RecognizedLine> displayed=new List<RecognizedLine>();
-        List<RecognizedLine> initialLines;
+        Task<List<RecognizedLine>> initialScan;
         bool closing;
         readonly bool quick;
         internal Action<PinDocument> FormulaPin;
@@ -138,7 +138,7 @@ namespace QuickShot
                 if(capture!=null)
                 {
                     window.FormulaPin=capture.Pin;
-                    window.initialLines=capture.ReadyText();
+                    window.initialScan=capture.PendingText();
                 }
                 bool copied=window.ShowDialog(owner)==DialogResult.OK;
                 recognized=window.lines.Count>0;
@@ -161,11 +161,18 @@ namespace QuickShot
             // The worker owns its copy so GDI+ never paints and decodes the same bitmap concurrently.
             try
             {
-                if (initialLines!=null)
+                var shared=initialScan;
+                initialScan=null;
+                List<RecognizedLine> ready=null;
+                if (shared!=null)
                 {
-                    lines=initialLines;
-                    initialLines=null;
+                    var stop=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    using (token.Register(delegate { stop.TrySetResult(true); }))
+                        await Task.WhenAny(shared,stop.Task);
+                    token.ThrowIfCancellationRequested();
+                    ready=await shared;
                 }
+                if (ready!=null) lines=ready;
                 else
                 {
                     using (var input = (Bitmap)image.Clone())

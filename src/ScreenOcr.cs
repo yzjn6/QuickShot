@@ -34,7 +34,8 @@ namespace QuickShot
             if (language!=Auto) return LocalOcr.Read(image,language,token);
             if (Available)
             {
-                lock(gate)
+                while (!Monitor.TryEnter(gate,60)) token.ThrowIfCancellationRequested();
+                try
                 {
                     token.ThrowIfCancellationRequested();
                     try
@@ -45,6 +46,7 @@ namespace QuickShot
                     catch (Exception ex) { Stop(); Debug.WriteLine(ex.Message); token.ThrowIfCancellationRequested(); }
                     finally { lastRun=DateTime.UtcNow; idle.Change(90000,Timeout.Infinite); }
                 }
+                finally { Monitor.Exit(gate); }
             }
             var tags=LocalOcr.Languages();
             if (tags.Count==0) throw new InvalidOperationException("没有可用的文字识别组件");

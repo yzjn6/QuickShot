@@ -97,6 +97,13 @@ namespace QuickShot
     internal sealed partial class CaptureForm
     {
         List<RecognizedLine> scannedLines;
+        TaskCompletionSource<List<RecognizedLine>> pendingScan;
+
+        internal Task<List<RecognizedLine>> PendingText()
+        {
+            return pendingScan!=null && _selected && _sel==scannedArea && _shapes.Count==0 && mask==null &&
+                _drawing==null && _textBox==null ? pendingScan.Task : null;
+        }
         internal List<RecognizedLine> ReadyText()
         {
             return _selected && _sel==scannedArea && _shapes.Count==0 && mask==null &&
@@ -123,6 +130,7 @@ namespace QuickShot
         void StopScan()
         {
             ClearImageSelection();
+            if (pendingScan!=null) { pendingScan.TrySetResult(null); pendingScan=null; }
             if (scanDelay!=null) { scanDelay.Dispose(); scanDelay=null; }
             if (scan!=null) { scan.Cancel(); scan.Dispose(); scan=null; }
             imageText=null;
@@ -144,17 +152,18 @@ namespace QuickShot
             if ((Recipe!=null && !Recipe.Edit) || !Visible || !_selected || mask!=null || applyEdit!=null || _sel==scannedArea) return;
             StopScan();
             scannedArea=_sel;
+            var completion=pendingScan=new TaskCompletionSource<List<RecognizedLine>>(TaskCreationOptions.RunContinuationsAsynchronously);
             scanDelay=new System.Windows.Forms.Timer { Interval=150 };
             scanDelay.Tick+=delegate {
                 scanDelay.Dispose();
                 scanDelay=null;
-                if (_sel!=scannedArea || !IsHandleCreated) { scannedArea=Rectangle.Empty; return; }
+                if (_sel!=scannedArea || !IsHandleCreated) { StopScan(); return; }
                 Rectangle crop=scannedArea;
                 crop.Offset(-_vs.X,-_vs.Y);
-                if (!new Rectangle(Point.Empty,_screen.Size).Contains(crop)) return;
+                if (!new Rectangle(Point.Empty,_screen.Size).Contains(crop)) { StopScan(); return; }
                 Bitmap bmp;
                 try { bmp=_screen.Clone(crop,_screen.PixelFormat); }
-                catch (Exception) { return; }
+                catch (Exception) { StopScan(); return; }
                 var job=scan=new CancellationTokenSource();
                 var token=job.Token;
                 Task.Run(delegate {
@@ -178,6 +187,7 @@ namespace QuickShot
                                 catch (Exception) { token.ThrowIfCancellationRequested(); }
                             }
                             var result=ScreenOcr.Read(bmp,ScreenOcr.Auto,token);
+                            completion.TrySetResult(result);
                             var map=new ImageText(result);
                             if (!token.IsCancellationRequested)
                                 BeginInvoke(new Action(delegate {
@@ -190,6 +200,7 @@ namespace QuickShot
                                 }));
                         }
                         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.Message); }
+                        finally { completion.TrySetResult(null); }
                     }
                 });
             };

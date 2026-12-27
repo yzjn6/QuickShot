@@ -39,6 +39,32 @@ namespace QuickShot
 
     internal sealed partial class OcrWindow
     {
+        internal static bool CheckShared(Bitmap sample,bool cancelWait)
+        {
+            var task=new System.Threading.Tasks.TaskCompletionSource<System.Collections.Generic.List<RecognizedLine>>(
+                System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+            using(var view=new OcrWindow(sample,false))
+            using(var timer=new System.Windows.Forms.Timer { Interval=60 })
+            {
+                view.initialScan=task.Task;
+                int ticks=0;
+                timer.Tick+=delegate {
+                    if (++ticks>50) Environment.Exit(90);
+                    if (ticks==1)
+                    {
+                        if (cancelWait) view.Close();
+                        else task.SetResult(new System.Collections.Generic.List<RecognizedLine> {
+                            new RecognizedLine { Text="shared result",Bounds=new Rectangle(0,0,100,15) }
+                        });
+                    }
+                    else if (view.cancel==null) view.Close();
+                };
+                timer.Start();
+                view.ShowDialog();
+                return cancelWait ? !task.Task.IsCompleted && view.cancel==null : view.output.Text=="shared result";
+            }
+        }
+
         internal bool VerifyPreview()
         {
             if (!synchronized || displayed.Count<2) return false;
@@ -118,6 +144,8 @@ namespace QuickShot
                     g.DrawString("QuickShot 2026",font,Brushes.Black,30,2825);
                     g.DrawString("文件保存",font,Brushes.Black,30,3150);
                 }
+                if (!OcrWindow.CheckShared(image,false) || !OcrWindow.CheckShared(image,true)) return 10;
+                Console.WriteLine("shared pending result, independent cancellation ok");
                 if (!CaptureForm.CheckInline(image)) return 6;
                 Console.WriteLine("Auto OCR, mouse drag and Esc ok");
                 var lines = LocalOcr.Read(image,"zh-Hans-CN",CancellationToken.None);
