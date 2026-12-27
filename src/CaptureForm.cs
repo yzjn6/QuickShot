@@ -388,6 +388,7 @@ namespace QuickShot
             g.SmoothingMode=SmoothingMode.AntiAlias;
             g.TranslateTransform(-_vs.Left, -_vs.Top);
             PaintLayers(g,true);
+            if (textStart>=0 && imageText!=null) imageText.Highlight(g,_sel.Location,textStart,textEnd);
             if (_cropGrip==0 && _active != null){
                 ShapeDragger.Paint(g, FrameForPaint(_active), IconFont.Scale);
                 var badge=_active as ShapeNumber;
@@ -656,7 +657,19 @@ namespace QuickShot
             }
 
             if (e.Button != MouseButtons.Left) return;
+            ClearImageSelection();
             _cropGrip = CropGrip(pt);
+            int letter=ImageHit(pt,false);
+            if (letter>=0 && (_cropGrip==0 || _cropGrip==16))
+            {
+                _cropGrip=0;
+                draggingText=true;
+                textStart=textEnd=letter;
+                textAction.Text="文字";
+                Capture=true;
+                Invalidate();
+                return;
+            }
             if (_cropGrip != 0)
             {
                 if(_cropGrip==16 && _active!=null)ClearSelection();
@@ -780,7 +793,15 @@ namespace QuickShot
                 Invalidate();
                 return;
             }
+            if (draggingText)
+            {
+                int next=ImageHit(pt,true);
+                if (next>=0 && next!=textEnd) { textEnd=next; Invalidate(); }
+                return;
+            }
             int grip = CropGrip(pt);
+            if ((grip==0 || grip==16) && !GestureBusy && ImageHit(pt,false)>=0)
+            { Cursor=Cursors.IBeam; return; }
             if (grip != 0)
             {
                 Cursor = grip==16 ? Cursors.SizeAll : grip<4 ? Cursors.SizeWE :
@@ -892,12 +913,20 @@ namespace QuickShot
                 if ((tracing || completeOnRelease) && e.Button==MouseButtons.Left) { tracing=completeOnRelease=false; Capture=false; CompleteMask(); }
                 return;
             }
+            if (draggingText && e.Button==MouseButtons.Left)
+            {
+                draggingText=false;
+                Capture=false;
+                InlineHint("Ctrl+C 复制文字");
+                return;
+            }
             if(e.Button!=MouseButtons.Left && GestureBusy)return;
             if (_cropGrip != 0)
             {
                 _sel = AdjustCrop(_cropStart, _vs, _cropGrip, e.X + _vs.Left - _cropPointer.X, e.Y + _vs.Top - _cropPointer.Y);
                 _cropGrip = 0;
                 Capture = false;
+                ScanSelection();
                 LayoutToolbar();
                 _toolbar.Show();
                 Invalidate();
@@ -906,6 +935,7 @@ namespace QuickShot
             if (e.Button == MouseButtons.Right && _rightPending)
             {
                 _rightPending = false;
+                if (textStart>=0) { ClearImageSelection(); return; }
                 Point at=new Point(e.X+_vs.Left,e.Y+_vs.Top);
                 if(_selected && _textBox==null && _sel.Contains(at) && (IsDragMode || _pointerTool==ToolKind.Number)){
                     var badge=HitTest(at) as ShapeNumber;
@@ -1058,6 +1088,7 @@ namespace QuickShot
         {
             if (!_selected || DrawingMode || e.Button != MouseButtons.Left || _drawing!=null || _textBox!=null)return;
             Point pt = new Point(e.X + _vs.Left, e.Y + _vs.Top);
+            if (textStart>=0 || ImageHit(pt,false)>=0) return;
             ShapeText text = IsDragMode?HitTest(pt) as ShapeText:null;
             if (text != null) { SelectShape(text);BeginEditText(text); return; }
             if(IsDragMode && HitTest(pt)!=null)return;
@@ -1087,6 +1118,8 @@ namespace QuickShot
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (MaskKey(keyData)) return true;
+            if (textStart>=0 && !draggingText && (keyData==(Keys.Control|Keys.C) || keyData==Keys.Enter))
+            { CopyImageText(); return true; }
             if (keyData==Keys.F5 && !_selected && !GestureBusy && selectingMask==SelectionMode.Rectangle)
             { RefreshCandidates(); return true; }
             if ((keyData==Keys.Tab || keyData==(Keys.Shift|Keys.Tab)) && CycleLevel(keyData==Keys.Tab?1:-1))return true;
@@ -1136,6 +1169,7 @@ namespace QuickShot
                 {
                     if (applyEdit != null || mask!=null) return true;
                     _sel = AdjustCrop(_sel,_vs,16,dx,dy);
+                    ScanSelection();
                     LayoutToolbar();
                     Invalidate();
                     return true;
@@ -1156,6 +1190,7 @@ namespace QuickShot
 
         void CancelGesture()
         {
+            if (draggingText) ClearImageSelection();
             if (_selecting) { _selecting = false; _sel = Rectangle.Empty; }
             if (_drawing != null) { _drawing.DisposeResources(); _drawing = null; }
             if (_dragHandle >= 0)
@@ -1176,6 +1211,7 @@ namespace QuickShot
                 _sel = _cropStart;
                 _cropGrip = 0;
                 _toolbar.Show();
+                ScanSelection();
                 LayoutToolbar();
             }
             Capture = false;
@@ -1192,6 +1228,7 @@ namespace QuickShot
             }
             if (e.KeyCode == Keys.Escape)
             {
+                if (textStart>=0) { ClearImageSelection(); return; }
                 if (_active!=null) { ClearSelection(); return; }
                 if (CanFallBackToDrag()) { EnterDragMode(); Invalidate(); return; }
                 if (_selected) { RequestDiscard(false); return; }
@@ -1436,6 +1473,7 @@ namespace QuickShot
             LayoutToolbar();
             Controls.Add(_toolbar);
             _toolbar.BringToFront();
+            ScanSelection();
             Focus();
         }
 
@@ -1544,7 +1582,8 @@ namespace QuickShot
                 bar.Controls.Add(copy);
             }
             bar.Controls.Add(MakeActionButton(Symbol.Close, "退出截图", delegate { RequestDiscard(true); }));
-            IconButton done = MakeActionButton(Symbol.Done, applyEdit != null ? "应用标注 (Enter)" : _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); });
+            IconButton done = MakeActionButton(Symbol.Done, applyEdit != null ? "应用标注 (Enter)" : _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { if (textStart>=0) CopyImageText(); else CopyAndQuit(); });
+            textAction=done;
             done.Primary = true;
             done.Text = applyEdit != null ? "应用" : _returnPng ? "插入" : "复制";
             done.Width = bs * 2;
@@ -1560,7 +1599,7 @@ namespace QuickShot
         ToolKind _pointerTool=ToolKind.Drag;
         bool IsDragMode { get { return _toolActive && _pointerTool==ToolKind.Drag; } }
         bool DrawingMode { get { return _toolActive && !IsDragMode; } }
-        bool GestureBusy { get { return _drawing!=null || _dragHandle>=0 || _cropGrip!=0 || _selecting; } }
+        bool GestureBusy { get { return draggingText || _drawing!=null || _dragHandle>=0 || _cropGrip!=0 || _selecting; } }
         void ClearSelection()
         {
             _active=_hover=null;
@@ -1572,6 +1611,7 @@ namespace QuickShot
 
         void ApplyTool(ToolKind k, IconButton btn)
         {
+            ClearImageSelection();
             if(GestureBusy)return;
             if(_textBox!=null)CommitText();
             _pointerTool=_tool = k;
@@ -1614,6 +1654,7 @@ namespace QuickShot
 
         void BackToViewing()
         {
+            StopScan();
             ResetMask();
             if (applyEdit != null) { Quit(); return; }
             if (_textBox != null) CommitText();
@@ -2083,6 +2124,7 @@ namespace QuickShot
             _textFont = null;
             if (disposing)
             {
+                StopScan();
                 probeTimer.Dispose();
                 if (_tip != null) { _tip.Dispose(); _tip = null; }
                 if (mask!=null) { mask.Dispose(); mask=null; }

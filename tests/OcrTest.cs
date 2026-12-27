@@ -1,13 +1,49 @@
 ﻿using System;
 using System.Drawing;
 using System.Threading;
+using System.Windows.Forms;
 namespace QuickShot
 {
+    internal sealed partial class CaptureForm
+    {
+        internal static bool CheckInline(Bitmap image)
+        {
+            var area=new Rectangle(0,0,840,300);
+            using(var f=new CaptureForm(image.Clone(area,image.PixelFormat),area,false,
+                System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"review-settings")))
+            using(var timer=new System.Windows.Forms.Timer { Interval=80 })
+            {
+                bool ok=false;
+                int ticks=0;
+                f.SelectRegion(area);
+                timer.Tick+=delegate {
+                    if (++ticks>100) { f.Close(); return; }
+                    if (f.imageText==null) return;
+                    timer.Stop();
+                    f.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,45,73,0));
+                    f.OnMouseMove(new MouseEventArgs(MouseButtons.Left,1,199,73,0));
+                    f.OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,199,73,0));
+                    ok=f.textStart>=0 && f.imageText.Range(f.textStart,f.textEnd)=="截图测试";
+                    f.OnKeyDown(new KeyEventArgs(Keys.Escape));
+                    ok=ok && f.textStart<0 && f._selected;
+                    f.Close();
+                };
+                timer.Start();
+                f.ShowDialog();
+                return ok;
+            }
+        }
+    }
+
     static class OcrTest
     {
         [STAThread]
         static int Main()
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){
+                Console.Error.WriteLine(e.Exception); Environment.Exit(91);
+            };
             Console.WriteLine(string.Join(",",LocalOcr.Languages()));
             using (var image = new Bitmap(870,3300))
             using (var font = new Font("Microsoft YaHei",32))
@@ -19,10 +55,21 @@ namespace QuickShot
                     g.DrawString("QuickShot 2026",font,Brushes.Black,30,2825);
                     g.DrawString("文件保存",font,Brushes.Black,30,3150);
                 }
+                if (!CaptureForm.CheckInline(image)) return 6;
+                Console.WriteLine("Auto OCR, mouse drag and Esc ok");
                 var lines = LocalOcr.Read(image,"zh-Hans-CN",CancellationToken.None);
                 foreach (var line in lines) Console.WriteLine(line.Text + " " + line.Bounds);
                 if (lines.Count != 3 || lines[0].Text != "截图测试" || lines[2].Text != "文件保存" ||
                     lines[2].Bounds.Top < 3100) return 1;
+                var map=new ImageText(lines);
+                var first=lines[0].Bounds;
+                var last=lines[2].Bounds;
+                int a=map.Hit(new Point(first.Left,first.Top),true);
+                int b=map.Hit(new Point(last.Right,last.Bottom),true);
+                string copied=map.Range(b,a);
+                if (map.Hit(Point.Empty,false)!=-1 || !copied.StartsWith("截图测试"+Environment.NewLine) ||
+                    !copied.EndsWith(Environment.NewLine+"文件保存") || map.Range(a+1,a+2)!="图测") return 5;
+                Console.WriteLine("Image text reverse, multiline and partial range ok");
                 var english = LocalOcr.Read(image,"en-US",CancellationToken.None);
                 if (!english.Exists(line => line.Text.Contains("2026"))) return 2;
                 try { LocalOcr.Read(image,"en-US",new CancellationToken(true)); return 3; }
