@@ -9,7 +9,7 @@ if (-not (Test-Path $csc)) {
 }
 
 . (Join-Path $PSScriptRoot "windows-references.ps1")
-& $csc /nologo $ocrReferences /optimize+ /target:winexe /out:$out `
+& $csc /nologo $ocrReferences /optimize+ /platform:x64 /win32manifest:"$PSScriptRoot\app.manifest" /target:winexe /out:$out `
        /recurse:"$src\*.cs" `
        /r:System.Runtime.Serialization.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.dll `
        /win32icon:"$icon"
