@@ -75,6 +75,64 @@ namespace QuickShot
             }
         }
 
+        static Color Marker(int index)
+        {
+            return Color.FromArgb(index*89%256,index/256%256,index*157%251);
+        }
+
+        static Bitmap Numbered(int shift)
+        {
+            var image=new Bitmap(92,1200);
+            using (var g=Graphics.FromImage(image))
+            {
+                g.Clear(Color.White);
+                for (int y=24;y<1176;y++)
+                {
+                    using (var pen=new Pen(Marker(shift+y))) g.DrawLine(pen,0,y,20,y);
+                    if ((shift+y)%24==0) g.DrawString(((shift+y)/24).ToString("D6"),SystemFonts.DefaultFont,Brushes.Black,24,y);
+                }
+                g.FillRectangle(Brushes.SteelBlue,0,0,92,24);
+                g.FillRectangle(Brushes.DarkSlateGray,0,1176,92,24);
+            }
+            return image;
+        }
+
+        static void LongRun()
+        {
+            using (var first=Numbered(0))
+            using (var buffer=new ScrollBuffer(first,false))
+            {
+                const int step=787, count=46;
+                for (int i=1;i<=count;i++)
+                    using (var frame=Numbered(i*step))
+                    {
+                        var match=buffer.Append(frame,i);
+                        Check(match.Shift==step,"long sequence mismatch "+i+" "+match.Status);
+                    }
+                Check(!buffer.CanFlatten && buffer.Size.Height==1200+step*count,"long limit");
+                string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"QuickShot.Long."+Guid.NewGuid().ToString("N"));
+                System.IO.Directory.CreateDirectory(folder);
+                int parts=buffer.SaveParts(folder);
+                int row=0;
+                var files=System.IO.Directory.GetFiles(folder,"*.png");
+                Array.Sort(files,StringComparer.Ordinal);
+                Check(files.Length==parts && parts==5,"segment count");
+                foreach (var path in files)
+                {
+                    using (var image=new Bitmap(path))
+                        for (int y=0;y<image.Height;y++,row++)
+                        {
+                            var expected=row<24 ? Color.SteelBlue : row>=buffer.Size.Height-24 ? Color.DarkSlateGray : Marker(row);
+                            Check(image.GetPixel(5,y).ToArgb()==expected.ToArgb(),"wrong row "+row);
+                        }
+                    System.IO.File.Delete(path);
+                }
+                System.IO.Directory.Delete(folder);
+                Check(row==buffer.Size.Height,"missing last rows");
+                Console.WriteLine(row+" scanlines verified across "+parts+" PNGs");
+            }
+        }
+
         static void Live()
         {
             Native.SetProcessDpiAwarenessContext(-4);
@@ -132,6 +190,7 @@ namespace QuickShot
             Native.SetProcessDpiAwarenessContext(-4);
             Auto();
             Live();
+            LongRun();
             foreach (bool horizontal in new[] { false,true })
             using (var a=Page(0,41))
             using (var b=Page(93,41))
