@@ -1463,7 +1463,7 @@ namespace QuickShot
 
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
-            bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
+            bar.Controls.Add(MakeSeparator(bs));
             if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Record, "录屏 (G)", delegate { BeginRecording(); }));
             if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Scroll, "长截图 (L)", delegate { BeginScroll(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Redact, "敏感内容遮挡", delegate {
@@ -1474,6 +1474,7 @@ namespace QuickShot
                 using (var image = RenderResult()) BarcodeWindow.Show(this, image);
             }));
             bar.Controls.Add(MakeActionButton(Symbol.Ocr, "文字识别 (Shift+C)\n识别并复制退出 (Ctrl+Shift+C)", delegate { Recognize(false); }));
+            bar.Controls.Add(MakeSeparator(bs));
             if (Pin != null) bar.Controls.Add(MakeActionButton(Symbol.Pin, "贴图 (Ctrl+T)"+(LivePin==null?"":"\n实时贴图 (Ctrl+Shift+T)"), delegate { if(LivePin!=null && (ModifierKeys&Keys.Shift)!=0)StartLivePin(); else PinSelection(); }));
             bool primaryQuick=SaveOptions.Read(_folder).PrimaryQuick;
             bar.Controls.Add(MakeActionButton(Symbol.Save, primaryQuick?"快速保存 (Ctrl+Shift+S)\n保存为… (Ctrl+S)":"保存为… (Ctrl+S)\n快速保存 (Ctrl+Shift+S)",
@@ -1483,8 +1484,11 @@ namespace QuickShot
                 IconButton copy = MakeActionButton(Symbol.Copy, "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
                 bar.Controls.Add(copy);
             }
+            bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
             IconButton done = MakeActionButton(Symbol.Done, applyEdit != null ? "应用标注 (Enter)" : _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); });
             done.Primary = true;
+            done.Text = applyEdit != null ? "应用" : _returnPng ? "插入" : "复制";
+            done.Width = bs * 2;
             bar.Controls.Add(done);
 
             bar.PerformLayout();

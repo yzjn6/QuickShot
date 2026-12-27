@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -46,7 +46,14 @@ namespace QuickShot
             }
 
             Color fg = !Enabled ? Theme.DisabledIcon : Primary ? Color.White : Selected ? Theme.Blue : (_hover && Glyph==Symbol.Close) ? Theme.Danger : Theme.Icon;
-            ToolbarIcons.Draw(g,Glyph,fg,Size);
+            if (Glyph == Symbol.Done && Text.Length > 0)
+            {
+                ToolbarIcons.Draw(g, Glyph, fg, new Size(Height, Height));
+                using (var font = new Font("Microsoft YaHei UI", Height * .39f, GraphicsUnit.Pixel))
+                    TextRenderer.DrawText(g, Text, font, new Rectangle(Height - 2, 0, Width - Height, Height),
+                        fg, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            }
+            else ToolbarIcons.Draw(g,Glyph,fg,Size);
         }
     }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Windows.Forms;
 namespace QuickShot {
@@ -14,6 +14,10 @@ namespace QuickShot {
      g.FillRectangle(Brushes.Black,350,100,1,1);
     }
     f._selected=true;f._sel=area;f.ShowToolbar();
+    var buttons=f._mainBar.Controls;
+    var confirm=buttons[buttons.Count-1] as IconButton;
+    if(confirm==null || confirm.Text!="复制" || !confirm.Primary ||
+       ((IconButton)buttons[buttons.Count-2]).Glyph!=Symbol.Close)return "fail:confirm";
     Action<ToolKind> choose=k=>f.ApplyTool(k,f._toolBtns[Array.IndexOf(Tools,k)]);
     Action<int,int> draw=(x,y)=>{
      f.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,100,100,0));
