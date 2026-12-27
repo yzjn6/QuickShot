@@ -27,10 +27,9 @@ namespace QuickShot
                 catch { }
             }
 
-            foreach (string a in args)
-            {
-                if (a == "--selftest") { RunSelfTest(boot); return; }
-            }
+            string mode = args.Length == 0 ? "" : args[0];
+            if (args.Length > 1 || !ValidMode(mode)) { Environment.ExitCode = 64; return; }
+            if (mode == "--selftest") { RunSelfTest(boot); return; }
 
             using (Graphics g0 = Graphics.FromHwnd(IntPtr.Zero))
             {
@@ -53,20 +52,34 @@ namespace QuickShot
                 MessageBox.Show(detail, "QuickShot 异常", MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
 
+            using (CaptureForm form = CreateCapture(previous, mode == "--stdout-png"))
+                Application.Run(form);
+        }
+
+        static bool ValidMode(string mode)
+        {
+            return mode == "" || mode == "--selftest" || mode == "--stdout-png" || mode == "--capture-once";
+        }
+
+        internal static CaptureForm CreateCapture(IntPtr previous, bool stdout)
+        {
             Rectangle vs = SystemInformation.VirtualScreen;
             Bitmap screen = new Bitmap(vs.Width, vs.Height, PixelFormat.Format32bppArgb);
-            using (Graphics g = Graphics.FromImage(screen))
+            try
             {
-                g.CopyFromScreen(vs.Left, vs.Top, 0, 0, screen.Size);
-            }
-
-            using (CaptureForm form = new CaptureForm(screen, vs, Array.IndexOf(args, "--stdout-png") >= 0))
-            {
+                using (Graphics g = Graphics.FromImage(screen))
+                    g.CopyFromScreen(vs.Left, vs.Top, 0, 0, screen.Size);
+                var form = new CaptureForm(screen, vs, stdout);
                 form.FormClosing += delegate {
                     if(previous!=IntPtr.Zero && Native.GetForegroundWindow()==form.Handle)
                         Native.SetForegroundWindow(previous);
                 };
-                Application.Run(form);
+                return form;
+            }
+            catch
+            {
+                screen.Dispose();
+                throw;
             }
         }
 
