@@ -129,7 +129,7 @@ namespace QuickShot
             window.Locked = item.Locked;
         }
 
-        internal void AttachSession(ContextMenuStrip menu, string folder, NotifyIcon tray)
+        internal void AttachSession(ToolStripItemCollection menu, string folder, NotifyIcon tray)
         {
             try
             {
@@ -145,7 +145,7 @@ namespace QuickShot
                 catch (Exception ex) { MessageBox.Show(ex.Message, "无法保存贴图设置"); }
                 toggle.Checked = RestoreEnabled;
             };
-            menu.Items.Add(toggle);
+            menu.Add(toggle);
         }
     }
 }

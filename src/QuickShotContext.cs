@@ -78,7 +78,9 @@ namespace QuickShot
                     if (!stopping) tray.ShowBalloonTip(3000,"自动保存",message,ToolTipIcon.Warning);
                 }));
             });
-            menu.Items.Add("截图自动保存…",null,delegate { archive.Settings(); });
+            var saveMenu=new ToolStripMenuItem("保存选项");
+            saveMenu.DropDownItems.Add("保存设置…",null,delegate { using(var dialog=new SaveSettings(folder))dialog.ShowDialog(); });
+            saveMenu.DropDownItems.Add("截图自动保存…",null,delegate { archive.Settings(); });
             AttachRegions();
             RecordingDraft.Attach(menu,folder,delegate { return active==null || !active.Recording; });
             menu.Items.Add("历史记录", null, delegate {
@@ -91,8 +93,11 @@ namespace QuickShot
             sensitive.CheckedChanged += delegate { history.Sensitive = sensitive.Checked; };
             menu.Items.Add(sensitive);
             pins.IsSensitive = delegate { return history.Sensitive; };
-            pins.AttachSources(menu);
-            pins.AttachManagement(menu);
+            var pinMenu=new ToolStripMenuItem("贴图");
+            menu.Items.Add(pinMenu);
+            pins.AttachSources(pinMenu.DropDownItems);
+            pinMenu.DropDownItems.Add(new ToolStripSeparator());
+            pins.AttachManagement(pinMenu.DropDownItems);
             string captureOption = Path.Combine(folder, "include-pins.json");
             try { includePins = File.Exists(captureOption) && JsonFile.Read<bool>(captureOption); }
             catch { includePins = false; }
@@ -102,7 +107,10 @@ namespace QuickShot
                 JsonFile.Write(captureOption, !includePins);
                 include.Checked = includePins = !includePins;
             };
-            menu.Items.Add(include);
+            pinMenu.DropDownItems.Add(new ToolStripSeparator());
+            pinMenu.DropDownItems.Add(include);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(saveMenu);
             key = new CaptureKey(folder, Capture);
             extraKeys = new[] {
                 new CaptureKey(folder,pins.ImportClipboard,"pin","剪贴板贴图",Keys.Control|Keys.D2),
@@ -127,7 +135,7 @@ namespace QuickShot
                 settings.Show();
                 settings.Activate();
             });
-            menu.Items.Add("快速保存目录…", null, delegate {
+            saveMenu.DropDownItems.Add("快速保存目录…", null, delegate {
                 using (var picker = new FolderBrowserDialog { Description = "选择快速保存目录 (Ctrl+Shift+S)" })
                 {
                     try
@@ -165,7 +173,8 @@ namespace QuickShot
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { Capture(); };
             tray.Visible = true;
-            pins.AttachSession(menu, folder, tray);
+            pins.AttachSession(pinMenu.DropDownItems, folder, tray);
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(exit);
 
 

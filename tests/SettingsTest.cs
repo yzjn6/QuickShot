@@ -32,7 +32,9 @@ namespace QuickShot
                     {
                         using(var menu=new ContextMenuStrip())
                         {
-                            menu.Items.Add("快速保存目录…");
+                            var group=new ToolStripMenuItem("保存选项");
+                            group.DropDownItems.Add("快速保存目录…");
+                            menu.Items.Add(group);
                             menu.Items.Add("截图自动保存…");
                             menu.Items.Add("退出");
                             using(var ui=new SettingsWindow(folder,key,new CaptureKey[0],menu))

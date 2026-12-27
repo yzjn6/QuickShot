@@ -16,10 +16,10 @@ namespace QuickShot
             catch (Exception ex) { MessageBox.Show(ex.Message, "无法从剪贴板贴图"); }
         }
 
-        internal void AttachSources(ContextMenuStrip menu)
+        internal void AttachSources(ToolStripItemCollection menu)
         {
-            menu.Items.Add("从剪贴板贴图", null, delegate { ImportClipboard(); });
-            menu.Items.Add("本地文件卡…",null,delegate {
+            menu.Add("从剪贴板贴图", null, delegate { ImportClipboard(); });
+            menu.Add("本地文件卡…",null,delegate {
                 using(var dialog=new OpenFileDialog { Multiselect=true,RestoreDirectory=true,Filter="文件|*.*" })
                 {
                     if(dialog.ShowDialog()!=DialogResult.OK)return;
@@ -27,7 +27,7 @@ namespace QuickShot
                     catch(Exception ex) { MessageBox.Show(ex.Message,"无法创建文件卡"); }
                 }
             });
-            menu.Items.Add("打开图片贴图…", null, delegate {
+            menu.Add("打开图片贴图…", null, delegate {
                 using (var dialog = new OpenFileDialog { Filter = Filter, Multiselect = true, RestoreDirectory = true })
                 {
                     if (dialog.ShowDialog() != DialogResult.OK) return;

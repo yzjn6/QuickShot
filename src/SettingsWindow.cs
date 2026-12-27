@@ -45,7 +45,7 @@ namespace QuickShot
                 using(var dialog=primary.Settings(others))dialog.ShowDialog(this);
             });
             Add("恢复工具样式","默认 颜色 粗细 字号 画笔 箭头 形状 编号 马赛克 文字",ResetStyles);
-            foreach(ToolStripItem item in menu.Items)
+            foreach(ToolStripItem item in Commands(menu.Items))
             {
                 var command=item;
                 string terms;
@@ -85,6 +85,17 @@ namespace QuickShot
             Results.DoubleClick+=delegate { ActivateEntry(); };
             Filter();
             Shown+=delegate { Search.Focus(); };
+        }
+
+        static IEnumerable<ToolStripItem> Commands(ToolStripItemCollection items)
+        {
+            foreach(ToolStripItem item in items)
+            {
+                yield return item;
+                var parent=item as ToolStripMenuItem;
+                if(parent!=null && parent.HasDropDownItems)
+                    foreach(var child in Commands(parent.DropDownItems))yield return child;
+            }
         }
 
         void Add(string title,string terms,Action activate)
