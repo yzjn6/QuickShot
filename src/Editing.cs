@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+
+namespace QuickShot
+{
+    internal sealed partial class CaptureForm
+    {
+        // History owns geometry, never screen pixels or cached mosaic bitmaps.
+        sealed class Change
+        {
+            internal int Index;
+            internal ShapeBase Before, After;
+            internal List<Change> Batch;
+        }
+        readonly List<Change> _past = new List<Change>(), _future = new List<Change>();
+        IconButton _undoButton, _redoButton;
+        ShapeBase _beforeDrag, _beforeText;
+        int _textIndex;
+        bool _sliderEditing;
+        void HistoryButtons()
+        {
+            if (_undoButton == null || _undoButton.IsDisposed) return;
+            _undoButton.Enabled = _past.Count > 0;
+            _redoButton.Enabled = _future.Count > 0;
+        }
+        void Record(int index, ShapeBase before, ShapeBase after)
+        {
+            PushChange(new Change {Index=index, Before=before, After=after==null?null:after.Snapshot()});
+        }
+        void PushChange(Change change)
+        {
+            _past.Add(change);
+            if (_past.Count>100) _past.RemoveAt(0);
+            _future.Clear();
+            HistoryButtons();
+        }
+        void Replay(bool redo)
+        {
+            if (_drawing!=null || _dragHandle>=0 || _textBox!=null) return;
+            List<Change> from=redo?_future:_past, to=redo?_past:_future;
+            if (from.Count==0) return;
+            Change c=from[from.Count-1];
+            from.RemoveAt(from.Count-1);
+            to.Add(c);
+            if(c.Batch!=null){
+                foreach(Change item in c.Batch){
+                    var badge=(ShapeNumber)_shapes[item.Index];
+                    badge.Value=((ShapeNumber)(redo?item.After:item.Before)).Value;
+                }
+                HistoryButtons();Invalidate();return;
+            }
+            ShapeBase old=redo?c.Before:c.After, next=redo?c.After:c.Before;
+            if (old!=null) { _shapes[c.Index].DisposeResources(); _shapes.RemoveAt(c.Index); }
+            _hover=_active=null;
+            if (next!=null)
+            {
+                ShapeBase restored=next.Snapshot();
+                _shapes.Insert(c.Index,restored);
+                restored.Commit(_ctx);
+                if(IsDragMode)SelectShape(restored);
+            }
+            if(next==null && IsDragMode)ClearSelection();
+            HistoryButtons();
+            Invalidate();
+        }
+        void Undo(){ Replay(false); }
+        void Redo(){ Replay(true); }
+
+        static readonly ToolKind[] Tools={ToolKind.Drag,ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,
+            ToolKind.Number,ToolKind.Line,ToolKind.Text,ToolKind.Mosaic,ToolKind.Eraser};
+        readonly Dictionary<ToolKind,string> _settings=new Dictionary<ToolKind,string>();
+        string _folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"QuickShot");
+        void LoadTools()
+        {
+            foreach(ToolKind k in Tools)
+            {
+                string file=Path.Combine(_folder,k+".txt");
+                try { if(File.Exists(file))_settings[k]=File.ReadAllText(file); }
+                catch(IOException){} catch(UnauthorizedAccessException){}
+            }
+        }
+        int WidthValue()
+        {
+            switch(_tool){
+                case ToolKind.Number:return (int)Math.Round(_numberRadius);
+                case ToolKind.Arrow:return _arrowSize;
+                case ToolKind.Text:return _fontSize;
+                case ToolKind.Line:return _brushWidth;
+                case ToolKind.Mosaic:return _mosaicBrush;
+                case ToolKind.Eraser:return _eraseWidth;
+                default:return _strokeWidth;
+            }
+        }
+        void RestoreTool()
+        {
+            _color=Palette[0]; _filled=_tool==ToolKind.Arrow||_tool==ToolKind.Number;
+            _bold=_italic=_semiTransparent=_rectMode=false; _objectErase=false; _eraseWidth=18;
+            _numberRadius=16; _strokeWidth=_brushWidth=3; _arrowSize=18; _fontSize=26; _mosaicBrush=32;
+            string raw;
+            if (!_settings.TryGetValue(_tool,out raw))return;
+            string[] p=raw.Split(',');
+            int argb,w,flags;
+            if(p.Length!=3||!int.TryParse(p[0],out argb)||!int.TryParse(p[1],out w)||!int.TryParse(p[2],out flags))return;
+            _color=Color.FromArgb(argb);
+            if(_tool==ToolKind.Arrow && argb==Color.FromArgb(207,19,34).ToArgb())_color=Palette[0];
+            if(_tool==ToolKind.Number)_numberRadius=Math.Max(6,Math.Min(96,w));
+            _strokeWidth=Math.Max(1,Math.Min(16,w)); _brushWidth=Math.Max(1,Math.Min(60,w));
+            _arrowSize=Math.Max(8,Math.Min(60,w)); _fontSize=Math.Max(16,Math.Min(66,w));
+            _mosaicBrush=Math.Max(26,Math.Min(86,w));
+            _filled=(flags&1)!=0; _bold=(flags&2)!=0; _italic=(flags&4)!=0;
+            _semiTransparent=(flags&8)!=0; _rectMode=(flags&16)!=0;
+            _objectErase=_tool==ToolKind.Eraser && !_rectMode && (flags&32)!=0;
+            _eraseWidth=Math.Max(2,Math.Min(96,w));
+        }
+        readonly HashSet<ToolKind> _dirty=new HashSet<ToolKind>();
+        void SaveTools()
+        {
+            try {
+                foreach(ToolKind k in _dirty){
+                    Directory.CreateDirectory(_folder);
+                    File.WriteAllText(Path.Combine(_folder,k+".txt"),_settings[k]);
+                }
+            } catch(IOException){} catch(UnauthorizedAccessException){}
+        }
+        void SelectShape(ShapeBase s)
+        {
+            if(!IsDragMode)return;
+            _active=s;
+            _tool=(ToolKind)Enum.Parse(typeof(ToolKind),s.GetType().Name.Substring(5));
+            _toolActive=true;
+            RestoreTool();
+            _color=s.Color;
+            var r=s as ShapeRect; var e=s as ShapeEllipse; var a=s as ShapeArrow;
+            var n=s as ShapeNumber; var l=s as ShapeLine; var t=s as ShapeText;
+            var m=s as ShapeMosaic; var er=s as ShapeEraser;
+            if(r!=null){_strokeWidth=r.StrokeWidth;_filled=r.Filled;}
+            if(e!=null){_strokeWidth=e.StrokeWidth;_filled=e.Filled;}
+            if(a!=null){_arrowSize=a.ArrowSize;_filled=a.Filled;}
+            if(n!=null){_filled=n.Filled;_numberRadius=n.Radius;}
+            if(l!=null){_brushWidth=l.BrushWidth;_semiTransparent=l.SemiTransparent;}
+            if(t!=null){_fontSize=Math.Max(16,Math.Min(66,(int)t.FontSize));_bold=t.Bold;_italic=t.Italic;}
+            if(m!=null){_rectMode=m.RectMode;_mosaicBrush=m.BrushWidth;}
+            if(er!=null){_objectErase=false;_rectMode=er.RectMode;if(er.BrushWidth>0)_eraseWidth=er.BrushWidth;}
+            foreach(var b in _toolBtns){b.Selected=b==_toolBtns[0];b.Invalidate();}
+            RefreshSubBar(true);
+        }
+        void RememberTool()
+        {
+            int flags=(_filled?1:0)|(_bold?2:0)|(_italic?4:0)|(_semiTransparent?8:0)|(_rectMode?16:0)|(_objectErase?32:0);
+            _settings[_tool]=_color.ToArgb()+","+WidthValue()+","+flags;
+            _dirty.Add(_tool);
+        }
+        void ApplyStyleChange(bool slider=false)
+        {
+            RememberTool();
+            SyncTextBoxStyle();
+            if(_subBar!=null)_subBar.Invalidate(true);
+            if(_active==null)return;
+            var s=_active;
+            ShapeBase old=s.Snapshot();
+            s.Color=_color;
+            var r=s as ShapeRect; var e=s as ShapeEllipse; var a=s as ShapeArrow;
+            var n=s as ShapeNumber; var l=s as ShapeLine; var t=s as ShapeText;
+            if(r!=null){r.StrokeWidth=_strokeWidth;r.Filled=_filled;}
+            if(e!=null){e.StrokeWidth=_strokeWidth;e.Filled=_filled;}
+            if(a!=null){a.ArrowSize=_arrowSize;a.Filled=_filled;}
+            if(n!=null)n.Filled=_filled;
+            if(l!=null){l.BrushWidth=_brushWidth;l.SemiTransparent=_semiTransparent;}
+            if(t!=null){t.FontSize=_fontSize;t.Bold=_bold;t.Italic=_italic;}
+            if(s is ShapeEraser && !_rectMode)((ShapeEraser)s).BrushWidth=_eraseWidth;
+            if(s is ShapeMosaic)((ShapeBrushBase)s).BrushWidth=_mosaicBrush;
+            s.Commit(_ctx);
+            if(slider&&_sliderEditing&&_past.Count>0)_past[_past.Count-1].After=s.Snapshot();
+            else Record(_shapes.IndexOf(s),old,s);
+            _sliderEditing=slider && Control.MouseButtons==MouseButtons.Left;
+            Invalidate();
+        }
+    }
+}

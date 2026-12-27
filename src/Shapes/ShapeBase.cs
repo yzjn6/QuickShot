@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -35,7 +35,7 @@ namespace QuickShot
             return Math.Max(6, (int)Math.Round(strokeWidth / 3.0f, MidpointRounding.AwayFromZero));
         }
 
-        internal static Bitmap Make(PaintContext ctx, Rectangle bounds, int block, ShapeBase exclude = null)
+        internal static Bitmap Make(PaintContext ctx, Rectangle bounds, int block)
         {
             Rectangle b = Rectangle.Intersect(bounds,
                 new Rectangle(ctx.Vs.Left, ctx.Vs.Top, ctx.Screen.Width, ctx.Screen.Height));
@@ -47,14 +47,6 @@ namespace QuickShot
                 g.TranslateTransform(-b.X, -b.Y);
                 Rectangle src = new Rectangle(b.X - ctx.Vs.Left, b.Y - ctx.Vs.Top, b.Width, b.Height);
                 g.DrawImage(ctx.Screen, b, src, GraphicsUnit.Pixel);
-                if (ctx.Shapes != null)
-                {
-                    foreach (ShapeBase s in ctx.Shapes)
-                    {
-                        if (s == exclude) continue;
-                        if (!s.Undone) s.Paint(g, ctx);
-                    }
-                }
             }
 
             BlockAverage(composed, block);
@@ -121,7 +113,14 @@ namespace QuickShot
     internal abstract class ShapeBase
     {
         internal Color Color;
-        internal bool Undone;
+        internal virtual ShapeBase Snapshot()
+        {
+            var copy=(ShapeBase)MemberwiseClone();
+            var brush=copy as ShapeBrushBase;
+            if(brush!=null)brush.Points=new List<Point>(brush.Points);
+            return copy;
+        }
+
 
         internal abstract void Paint(Graphics g, PaintContext ctx);
         internal abstract Rectangle GetBounds();
@@ -244,7 +243,7 @@ namespace QuickShot
 
         internal override bool HitTest(Point p)
         {
-            double tol = BrushWidth / 2.0 + IconFont.Scale;
+            double tol = (BrushWidth / 2.0 + 1) * IconFont.Scale;
             if (Points.Count == 1) return Dist(p, Points[0]) <= tol;
             for (int i = 0; i + 1 < Points.Count; i++)
             {
@@ -264,10 +263,16 @@ namespace QuickShot
             using (GraphicsPath path = MakePath())
             using (Pen widen = new Pen(Color.Black, Math.Max(1f, BrushWidth * ctx.Scale)))
             {
-                path.Widen(widen);
+                widen.StartCap=widen.EndCap=LineCap.Round;
+                widen.LineJoin=LineJoin.Round;
+                if(Points.Count==1 || Points.TrueForAll(p=>p==Points[0])){
+                    path.Reset();
+                    float radius=widen.Width/2;
+                    path.AddEllipse(Points[0].X-radius,Points[0].Y-radius,widen.Width,widen.Width);
+                }else path.Widen(widen);
                 GraphicsState state = g.Save();
                 g.SetClip(path, CombineMode.Intersect);
-                g.DrawImage(img, origin);
+                g.DrawImageUnscaled(img,origin);
                 g.Restore(state);
             }
         }

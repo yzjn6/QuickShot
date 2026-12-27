@@ -118,20 +118,29 @@ namespace QuickShot
             GraphicsPath path = new GraphicsPath(FillMode.Winding);
             if (len < 1f) return path;
 
-            double ux = dx / len, uy = dy / len;
-            double vx = -uy, vy = ux;
-            float v1 = size / 4f;
-            float v2 = size * 2f / 3f;
-
-            path.AddPolygon(new PointF[]
-            {
-                new PointF(sx, sy),
-                new PointF((float)(ex - size * ux - v1 * vx), (float)(ey - size * uy - v1 * vy)),
-                new PointF((float)(ex - (size + v1) * ux - v2 * vx), (float)(ey - (size + v1) * uy - v2 * vy)),
-                new PointF(ex, ey),
-                new PointF((float)(ex - (size + v1) * ux + v2 * vx), (float)(ey - (size + v1) * uy + v2 * vy)),
-                new PointF((float)(ex - size * ux + v1 * vx), (float)(ey - size * uy + v1 * vy))
-            });
+            // Work in shaft coordinates. Only shrink the head on very short arrows.
+            float length=(float)len;
+            float head=Math.Min(size,length*.62f);
+            float neck=length-head;
+            float half=head/6f;
+            if(Filled){
+                path.AddPolygon(new[]{
+                    new PointF(0,-half),new PointF(neck,-half),new PointF(neck,-head/2),
+                    new PointF(length,0),new PointF(neck,head/2),new PointF(neck,half),new PointF(0,half)
+                });
+            }else{
+                float wing=head*.58f;
+                path.AddLine(0,0,length,0);
+                path.StartFigure();
+                path.AddLines(new[]{new PointF(length-wing,-wing),new PointF(length,0),new PointF(length-wing,wing)});
+                using(var stroke=new Pen(Color,Math.Max(1f,head*.2f))){
+                    stroke.StartCap=stroke.EndCap=LineCap.Round;
+                    stroke.LineJoin=LineJoin.Round;
+                    path.Widen(stroke);
+                }
+            }
+            float ux=(float)(dx/len),uy=(float)(dy/len);
+            using(var transform=new Matrix(ux,uy,-uy,ux,sx,sy))path.Transform(transform);
             return path;
         }
 
@@ -140,14 +149,7 @@ namespace QuickShot
             using (GraphicsPath path = BuildPath(ctx.Scale))
             {
                 if (path.PointCount == 0) return;
-                if (Filled)
-                {
-                    using (SolidBrush b = new SolidBrush(Color)) g.FillPath(b, path);
-                }
-                else
-                {
-                    using (Pen p = new Pen(Color, Math.Max(1f, ctx.Scale))) g.DrawPath(p, path);
-                }
+                using (SolidBrush b = new SolidBrush(Color)) g.FillPath(b, path);
             }
         }
 
@@ -189,63 +191,58 @@ namespace QuickShot
         internal int Value = 1;
         internal bool Filled = true;
 
+        internal Point? Target;
+        internal bool HasLeader(float scale)
+        {
+            return Target.HasValue && Dist(Center,Target.Value)>Radius*scale+5*scale;
+        }
+
         internal override void Paint(Graphics g, PaintContext ctx)
         {
-            float r = Radius * ctx.Scale;
-            float cx = Center.X, cy = Center.Y;
-
-            using (GraphicsPath path = BadgePath(cx, cy, r))
-            {
-                if (Filled)
-                {
-                    using (SolidBrush b = new SolidBrush(Color)) g.FillPath(b, path);
-                }
-                else
-                {
-                    using (SolidBrush b = new SolidBrush(Color.White)) g.FillPath(b, path);
-                    using (Pen p = new Pen(Color, Math.Max(1f, ctx.Scale))) g.DrawPath(p, path);
+            float r=Radius*ctx.Scale;
+            if(HasLeader(ctx.Scale)){
+                Point end=Target.Value;
+                double d=Dist(Center,end);
+                float ux=(float)((end.X-Center.X)/d),uy=(float)((end.Y-Center.Y)/d);
+                float wing=Math.Min(r*.38f,(float)(d-r)*.53f);
+                using(var pen=new Pen(Color,Math.Max(1.5f*ctx.Scale,r*.15f))){
+                    pen.StartCap=pen.EndCap=LineCap.Round;
+                    pen.LineJoin=LineJoin.Round;
+                    g.DrawLine(pen,Center.X+r*ux,Center.Y+r*uy,end.X,end.Y);
+                    g.DrawLines(pen,new[]{
+                        new PointF(end.X-wing*(ux-uy*.65f),end.Y-wing*(uy+ux*.65f)),
+                        (PointF)end,
+                        new PointF(end.X-wing*(ux+uy*.65f),end.Y-wing*(uy-ux*.65f))});
                 }
             }
-
-            using (Font f = new Font("Microsoft YaHei", r, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (SolidBrush tb = new SolidBrush(Filled ? Color.White : Color))
-            {
-                RectangleF box = new RectangleF(cx - r, cy - r, r * 2f, r * 2f);
-                g.DrawString(Value.ToString(), f, tb, box, IconFont.Center);
-            }
+            RectangleF box=new RectangleF(Center.X-r,Center.Y-r,2*r,2*r);
+            using(var b=new SolidBrush(Filled?Color:Color.White))g.FillEllipse(b,box);
+            if(!Filled)using(var pen=new Pen(Color,Math.Max(1f,ctx.Scale)))g.DrawEllipse(pen,box);
+            string label=Value.ToString();
+            using(var font=new Font("Microsoft YaHei",r*Math.Min(1.08f,2.45f/label.Length),FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var ink=new SolidBrush(Filled?(Color.GetBrightness()>.8f?Color.Black:Color.White):Color))
+                g.DrawString(label,font,ink,box,IconFont.Center);
         }
 
-        static GraphicsPath BadgePath(float cx, float cy, float r)
+        internal override Rectangle GetFrame()
         {
-            GraphicsPath p = new GraphicsPath(FillMode.Winding);
-            const float startDeg = 100f, sweep = 340f;
-            p.AddArc(cx - r, cy - r, r * 2f, r * 2f, startDeg, sweep);
-
-            float endDeg = startDeg + sweep;
-            PointF arcStart = Polar(cx, cy, r, startDeg);
-            PointF arcEnd = Polar(cx, cy, r, endDeg);
-            PointF tip = new PointF(cx, cy + r + r / 3f);
-            p.AddLine(arcEnd, tip);
-            p.AddLine(tip, arcStart);
-            return p;
-        }
-
-        static PointF Polar(float cx, float cy, float r, float degrees)
-        {
-            double a = degrees * Math.PI / 180.0;
-            return new PointF(cx + r * (float)Math.Cos(a), cy + r * (float)Math.Sin(a));
+            int r=(int)Math.Ceiling(Radius*IconFont.Scale);
+            return new Rectangle(Center.X-r,Center.Y-r,r*2,r*2);
         }
 
         internal override Rectangle GetBounds()
         {
-            float r = Radius * IconFont.Scale;
-            return new Rectangle((int)(Center.X - r), (int)(Center.Y - r),
-                (int)(r * 2f), (int)(r * 2f + r / 3f));
+            var frame=GetFrame();
+            if(!HasLeader(IconFont.Scale))return frame;
+            int pad=frame.Width/4+2;
+            var tip=Target.Value;
+            return Rectangle.Union(frame,new Rectangle(tip.X-pad,tip.Y-pad,2*pad,2*pad));
         }
 
         internal override bool HitTest(Point p)
         {
-            return GetBounds().Contains(p);
+            return Dist(Center,p)<=Radius*IconFont.Scale ||
+                (HasLeader(IconFont.Scale) && DistToSegment(p,Center,Target.Value)<=Math.Max(5,Radius*.1)*IconFont.Scale);
         }
 
         Point _center0;
@@ -362,6 +359,12 @@ namespace QuickShot
     {
         internal bool RectMode = true;
         internal Point RectStart, RectEnd;
+        internal override ShapeBase Snapshot()
+        {
+            var copy=(ShapeMosaic)base.Snapshot();
+            copy._mosaic=null;
+            return copy;
+        }
         Bitmap _mosaic;
         Point _mosaicOrigin;
 
@@ -405,30 +408,21 @@ namespace QuickShot
             Rectangle b = RectMode ? NormRect(RectStart, RectEnd) : GetBounds();
             if (b.Width <= 0 || b.Height <= 0) return;
             int block = MosaicUtil.BlockSize(BrushWidth);
-            b.Inflate(block, block);
-            Bitmap made = MosaicUtil.Make(ctx, b, block, this);
+            int pad=block+(int)Math.Ceiling(BrushWidth*Math.Max(0,ctx.Scale-1)/2);
+            b.Inflate(pad,pad);
+            Bitmap made = MosaicUtil.Make(ctx, b, block);
             ReleaseMosaic();
-            _mosaicOrigin = b.Location;
+            _mosaicOrigin = Rectangle.Intersect(ctx.Vs,b).Location;
             _mosaic = made;
         }
 
         void ReleaseMosaic()
         {
-            Bitmap cur = _mosaic;
-            if (object.ReferenceEquals(_mosaic0, cur)) _mosaic0 = null;
-            _mosaic = null;
-            if (cur != null) cur.Dispose();
+            if (_mosaic!=null) _mosaic.Dispose();
+            _mosaic=null;
         }
 
-        internal override void DisposeResources()
-        {
-            Bitmap cur = _mosaic;
-            Bitmap old = _mosaic0;
-            _mosaic = null;
-            _mosaic0 = null;
-            if (cur != null) cur.Dispose();
-            if (old != null && !object.ReferenceEquals(old, cur)) old.Dispose();
-        }
+        internal override void DisposeResources() { ReleaseMosaic(); }
 
         internal override Rectangle GetBounds()
         {
@@ -441,21 +435,19 @@ namespace QuickShot
         }
 
         Point _rs0, _re0;
-        Bitmap _mosaic0;
-        Point _origin0;
+
 
         internal override void BeginTransform()
         {
             base.BeginTransform();
             _rs0 = RectStart;
             _re0 = RectEnd;
-            _mosaic0 = _mosaic;
-            _origin0 = _mosaicOrigin;
+
         }
 
         internal override void Transform(Frame from, Frame to, PaintContext ctx)
         {
-            bool pureMove = to.Width == from.Width && to.Height == from.Height;
+
             if (RectMode)
             {
                 RectStart = ShapeDragger.Map(_rs0, from, to);
@@ -465,21 +457,13 @@ namespace QuickShot
             {
                 base.Transform(from, to, ctx);
             }
-            if (pureMove && _mosaic0 != null)
-            {
-                _mosaic = _mosaic0;
-                _mosaicOrigin = new Point(_origin0.X + (to.Left - from.Left), _origin0.Y + (to.Top - from.Top));
-                return;
-            }
-            ReleaseMosaic();
             Commit(ctx);
         }
 
         internal override bool HitTest(Point p)
         {
             if (!RectMode) return base.HitTest(p);
-            int half = (int)(BrushWidth / 2f + IconFont.Scale);
-            return RectRingHit(GetBounds(), p, half);
+            return GetBounds().Contains(p);
         }
 
         internal override bool IsEmpty()
@@ -497,40 +481,8 @@ namespace QuickShot
     {
         internal bool RectMode = true;
         internal Point RectStart, RectEnd;
-        bool _erasing;
-
-        internal override void Commit(PaintContext ctx)
-        {
-            if (RectMode)
-            {
-                Rectangle r = NormRect(RectStart, RectEnd);
-                if (r.Width > 0 && r.Height > 0) _erasing = true;
-            }
-            else if (Points.Count > 1) _erasing = true;
-        }
-
         internal override void Paint(Graphics g, PaintContext ctx)
         {
-            if (!_erasing)
-            {
-                if (RectMode)
-                {
-                    Rectangle r = NormRect(RectStart, RectEnd);
-                    using (SolidBrush b = new SolidBrush(Theme.Placeholder)) g.FillRectangle(b, r);
-                }
-                else
-                {
-                    float w = Math.Max(1f, BrushWidth * ctx.Scale);
-                    using (Pen p = new Pen(Theme.Placeholder, w))
-                    {
-                        p.StartCap = LineCap.Round;
-                        p.EndCap = LineCap.Round;
-                        p.LineJoin = LineJoin.Round;
-                        using (GraphicsPath path = MakePath()) g.DrawPath(p, path);
-                    }
-                }
-                return;
-            }
             if (RectMode)
             {
                 Rectangle r = NormRect(RectStart, RectEnd);
@@ -565,7 +517,7 @@ namespace QuickShot
             if (RectMode)
             {
                 Rectangle r = NormRect(RectStart, RectEnd);
-                return r.Width < 3 && r.Height < 3;
+                return r.Width <= 0 || r.Height <= 0;
             }
             return base.IsEmpty();
         }

@@ -1,10 +1,28 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace QuickShot
 {
     internal static class Native
     {
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        internal static extern bool SetForegroundWindow(IntPtr window);
+        [DllImport("user32.dll")]
+        static extern IntPtr MonitorFromPoint(System.Drawing.Point p, uint flags);
+        [DllImport("shcore.dll")]
+        static extern int GetDpiForMonitor(IntPtr monitor,int type,out uint x,out uint y);
+        internal static float ToolbarDpi(System.Drawing.Rectangle monitor)
+        {
+            try {
+                uint x,y;
+                if(GetDpiForMonitor(MonitorFromPoint(new System.Drawing.Point(monitor.Left+monitor.Width/2,monitor.Top+monitor.Height/2),2),0,out x,out y)==0)
+                    return Math.Max(1f,x/96f);
+            } catch(DllNotFoundException){} catch(EntryPointNotFoundException){}
+            return IconFont.Scale;
+        }
+
         [DllImport("user32.dll")]
         internal static extern bool SetProcessDPIAware();
 

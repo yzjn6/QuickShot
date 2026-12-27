@@ -16,7 +16,7 @@ namespace QuickShot
         }
     }
 
-    internal sealed class CaptureForm : Form
+    internal sealed partial class CaptureForm : Form
     {
         readonly Bitmap _screen;
         readonly Rectangle _vs;
@@ -27,20 +27,41 @@ namespace QuickShot
         int _cropGrip;
         Rectangle _cropStart;
         Point _cropPointer;
-        bool CanAdjust { get { return _selected && _shapes.Count == 0 && _textBox == null &&
+        bool CanAdjust { get { return _selected && _textBox == null &&
             _drawing == null && (!_toolActive || IsDragMode); } }
         bool _selected;
+        readonly List<Rectangle> _windows;
+        Rectangle _candidate;
+        Rectangle WindowAt(Point p)
+        {
+            foreach(Rectangle r in _windows)if(r.Contains(p))return r;
+            return Rectangle.Empty;
+        }
+        Point SnapWindow(Point p)
+        {
+            if((ModifierKeys&Keys.Alt)!=0)return p;
+            Rectangle r=WindowAt(_startPt);
+            if(r.IsEmpty)return p;
+            if(Math.Abs(p.X-r.Left)<=3)p.X=r.Left;
+            if(Math.Abs(p.X-r.Right)<=3)p.X=r.Right;
+            if(Math.Abs(p.Y-r.Top)<=3)p.Y=r.Top;
+            if(Math.Abs(p.Y-r.Bottom)<=3)p.Y=r.Bottom;
+            return p;
+        }
         Point _startPt;
         Point _curPt;
         Rectangle _sel;
 
         ToolKind _tool = ToolKind.Arrow;
-        Color _color = Color.FromArgb(0xCF, 0x13, 0x22);
+        Color _color = Color.FromArgb(0xF4, 0x43, 0x43);
         int _strokeWidth = 3;
         int _arrowSize = 18;
         int _brushWidth = 3;
         int _fontSize = 26;
         int _mosaicBrush = 32;
+        int _eraseWidth = 18;
+        bool _objectErase, _overCanvas;
+        bool BrushErasing { get { return DrawingMode && _pointerTool==ToolKind.Eraser && !_objectErase && !_rectMode; } }
         bool _filled;
         bool _semiTransparent;
         bool _bold;
@@ -73,17 +94,24 @@ namespace QuickShot
         Font _fontSizeInfo, _fontPix;
         Font _textFont;
 
-        float _subArrowX;
-        Rectangle _lastPixRect;
+
+
         bool _rightPending;
 
         readonly bool _returnPng;
 
-        internal CaptureForm(Bitmap screen, Rectangle virtualScreen, bool returnPng = false)
+        internal CaptureForm(Bitmap screen, Rectangle virtualScreen, bool returnPng = false, string settingsFolder = null)
         {
             _returnPng = returnPng;
+            if(settingsFolder!=null)_folder=settingsFolder;
+            LoadTools();
+            FormClosed += delegate { SaveTools(); };
             _screen = screen;
             _vs = virtualScreen;
+            foreach(var monitor in Screen.AllScreens){
+                var bounds=Rectangle.Intersect(monitor.Bounds,_vs);
+                if(!bounds.IsEmpty)_pickerScreens.Add(new PickerScreen {Bounds=bounds,Scale=Native.ToolbarDpi(monitor.Bounds)});
+            }
             _ctx = new PaintContext
             {
                 Screen = screen,
@@ -102,11 +130,76 @@ namespace QuickShot
             DoubleBuffered = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             _curPt = Control.MousePosition;
+            _windows=WindowTargets.Snapshot(_vs);
+            Shown+=delegate {
+                if(Bounds!=_vs)Bounds=_vs;
+                Activate();
+            };
+            _candidate=WindowAt(_curPt);
         }
 
         Point ToLocal(Point screenPt)
         {
             return new Point(screenPt.X - _vs.Left, screenPt.Y - _vs.Top);
+        }
+
+        Point ClampBadge(Point pt,ShapeNumber number)
+        {
+            int r=(int)Math.Ceiling(number.Radius*_ctx.Scale)+1;
+            int x=Math.Min(_sel.Width/2,r),y=Math.Min(_sel.Height/2,r);
+            return new Point(Math.Max(_sel.Left+x,Math.Min(_sel.Right-x,pt.X)),
+                             Math.Max(_sel.Top+y,Math.Min(_sel.Bottom-y,pt.Y)));
+        }
+
+        bool AtTip(ShapeNumber n,Point pt)
+        {
+            if(n==null || !n.HasLeader(_ctx.Scale))return false;
+            Point tip=n.Target.Value;
+            return Math.Abs(pt.X-tip.X)<=7*_ctx.Scale && Math.Abs(pt.Y-tip.Y)<=7*_ctx.Scale;
+        }
+
+        void Renumber()
+        {
+            var changes=new List<Change>();
+            int value=0;
+            for(int i=0;i<_shapes.Count;i++){
+                var n=_shapes[i] as ShapeNumber;
+                if(n==null || n.Value==++value)continue;
+                var before=n.Snapshot();
+                n.Value=value;
+                changes.Add(new Change{Index=i,Before=before,After=n.Snapshot()});
+            }
+            if(changes.Count>0)PushChange(new Change{Batch=changes});
+            Invalidate();
+        }
+
+        ContextMenuStrip NumberMenu(ShapeNumber n,Point local)
+        {
+            var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Theme.Bg,ForeColor=Theme.Icon};
+            var input=new NumericUpDown{Minimum=1,Maximum=Math.Max(9999,n.Value),Value=n.Value,Width=84,
+                BackColor=Theme.Bg,ForeColor=Theme.Icon};
+            menu.Items.Add(new ToolStripControlHost(input));
+            Action apply=delegate{
+                int v=(int)input.Value;
+                if(v!=n.Value){
+                    var before=n.Snapshot();n.Value=v;
+                    Record(_shapes.IndexOf(n),before,n);Invalidate();
+                }
+                menu.Close();
+            };
+            input.KeyDown+=delegate(object sender,KeyEventArgs e){
+                if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;apply();}
+            };
+            menu.Items.Add("修改编号",null,delegate{apply();});
+            menu.Items.Add("按创建顺序重新编号",null,delegate{Renumber();});
+            if(n.Target.HasValue)menu.Items.Add("取消指向",null,delegate{
+                var before=n.Snapshot();n.Target=null;
+                Record(_shapes.IndexOf(n),before,n);Invalidate();
+            });
+            menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
+            menu.Show(this,local);
+            input.Focus();input.Select(0,input.Text.Length);
+            return menu;
         }
 
         int NextNumber()
@@ -115,7 +208,7 @@ namespace QuickShot
             foreach (ShapeBase s in _shapes)
             {
                 ShapeNumber n = s as ShapeNumber;
-                if (n != null && !n.Undone && n.Value > max) max = n.Value;
+                if (n != null && n.Value > max) max = n.Value;
             }
             return max + 1;
         }
@@ -132,7 +225,7 @@ namespace QuickShot
                 case ToolKind.Arrow:
                     return new ShapeArrow { Start = pt, End = pt, Color = _color, ArrowSize = _arrowSize, Filled = _filled };
                 case ToolKind.Number:
-                    return new ShapeNumber { Center = pt, Radius = _numberRadius, Value = NextNumber(), Color = _color, Filled = _filled };
+                    return new ShapeNumber { Center = pt, Target=pt, Radius = _numberRadius, Value = NextNumber(), Color = _color, Filled = _filled };
                 case ToolKind.Line:
                     return NewBrush(new ShapeLine { Color = _color, BrushWidth = _brushWidth, SemiTransparent = _semiTransparent }, pt);
                 case ToolKind.Mosaic:
@@ -143,7 +236,7 @@ namespace QuickShot
                 case ToolKind.Eraser:
                     {
                         if (_rectMode) return new ShapeEraser { RectMode = true, RectStart = pt, RectEnd = pt };
-                        return NewBrush(new ShapeEraser { RectMode = false, BrushWidth = _mosaicBrush }, pt);
+                        return NewBrush(new ShapeEraser { RectMode = false, BrushWidth = _eraseWidth }, pt);
                     }
                 case ToolKind.Drag:
                     return null;
@@ -158,9 +251,25 @@ namespace QuickShot
             return brush;
         }
 
+        Point SnapEdges(Point pt)
+        {
+            if((ModifierKeys&Keys.Alt)!=0)return pt;
+            Point best=pt;
+            int dx=4,dy=4;
+            for(int i=-1;i<_shapes.Count;i++){
+                Rectangle r=i<0?_sel:_shapes[i].GetFrame();
+                int x=Math.Abs(pt.X-r.Left)<=Math.Abs(pt.X-r.Right)?r.Left:r.Right;
+                int y=Math.Abs(pt.Y-r.Top)<=Math.Abs(pt.Y-r.Bottom)?r.Top:r.Bottom;
+                if(Math.Abs(pt.X-x)<dx){best.X=x;dx=Math.Abs(pt.X-x);}
+                if(Math.Abs(pt.Y-y)<dy){best.Y=y;dy=Math.Abs(pt.Y-y);}
+            }
+            return best;
+        }
+
         void UpdateDrawing(Point pt, bool shift)
         {
             if (_drawing == null) return;
+            if(!shift && !(_drawing is ShapeNumber) && !(_drawing is ShapeBrushBase))pt=SnapEdges(pt);
 
             ShapeRect rect = _drawing as ShapeRect;
             if (rect != null) { rect.End = shift ? Square(rect.Start, pt) : pt; return; }
@@ -168,6 +277,8 @@ namespace QuickShot
             ShapeEllipse ellipse = _drawing as ShapeEllipse;
             if (ellipse != null) { ellipse.End = shift ? Square(ellipse.Start, pt) : pt; return; }
 
+            var number=_drawing as ShapeNumber;
+            if(number!=null){number.Center=ClampBadge(pt,number);return;}
             ShapeArrow arrow = _drawing as ShapeArrow;
             if (arrow != null) { arrow.End = shift ? Snap45(arrow.Start, pt) : pt; return; }
 
@@ -180,7 +291,7 @@ namespace QuickShot
             ShapeBrushBase brush = _drawing as ShapeBrushBase;
             if (brush != null)
             {
-                if (shift && brush.Points.Count > 0) brush.Points[brush.Points.Count - 1] = pt;
+                if (shift && brush.Points.Count > 1) brush.Points[brush.Points.Count - 1] = pt;
                 else brush.AddPoint(pt);
             }
         }
@@ -202,42 +313,59 @@ namespace QuickShot
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.DrawImage(_screen, 0, 0);
-
+            Rectangle dirty=Rectangle.Intersect(ClientRectangle,e.ClipRectangle);
+            if(dirty.IsEmpty)return;
+            Rectangle sel = _selected ? _sel : (_selecting ? NormRect(_startPt, _curPt) : _candidate);
+            Rectangle dst = new Rectangle(ToLocal(sel.Location), sel.Size);
+            g.DrawImage(_screen,dirty,dirty,GraphicsUnit.Pixel);
             if (_brushDim == null) _brushDim = new SolidBrush(Color.FromArgb(110, 10, 18, 34));
-            g.FillRectangle(_brushDim, ClientRectangle);
-
-            Rectangle sel = _selected ? _sel : (_selecting ? NormRect(_startPt, _curPt) : Rectangle.Empty);
+            if(!dst.Contains(dirty)){
+                var state=g.Save();
+                g.ExcludeClip(dst);
+                g.FillRectangle(_brushDim,dirty);
+                g.Restore(state);
+            }
             if (sel.Width <= 0 || sel.Height <= 0)
             {
-                if (!_selecting) DrawMagnifier(g, _curPt);
+                DrawMagnifier(g, _curPt);
                 return;
             }
 
-            Rectangle src = new Rectangle(sel.X - _vs.Left, sel.Y - _vs.Top, sel.Width, sel.Height);
-            Rectangle dst = new Rectangle(ToLocal(sel.Location), sel.Size);
-            g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.PixelOffsetMode = PixelOffsetMode.Half;
-            g.DrawImage(_screen, dst, src, GraphicsUnit.Pixel);
-            g.InterpolationMode = InterpolationMode.Default;
-
+            g.SetClip(dst,CombineMode.Intersect);
+            g.SmoothingMode=SmoothingMode.AntiAlias;
             g.TranslateTransform(-_vs.Left, -_vs.Top);
             foreach (ShapeBase s in _shapes)
             {
-                if (!s.Undone) s.Paint(g, _ctx);
+                s.Paint(g, _ctx);
             }
             if (_drawing != null) _drawing.Paint(g, _ctx);
-            if (_active != null && !_active.Undone) ShapeDragger.Paint(g, FrameForPaint(_active), IconFont.Scale);
-            else if (_hover != null) DrawHoverMark(g, _hover);
+            if (_cropGrip==0 && _active != null){
+                ShapeDragger.Paint(g, FrameForPaint(_active), IconFont.Scale);
+                var badge=_active as ShapeNumber;
+                if(badge!=null && badge.HasLeader(_ctx.Scale)){
+                    Point tip=badge.Target.Value;
+                    float h=4*_ctx.Scale;
+                    g.FillEllipse(Brushes.White,tip.X-h,tip.Y-h,h*2,h*2);
+                    using(var outline=new Pen(Theme.Blue,_ctx.Scale))g.DrawEllipse(outline,tip.X-h,tip.Y-h,h*2,h*2);
+                }
+            }
+            else if (_cropGrip==0 && _hover != null) DrawHoverMark(g, _hover);
             if (_textBox != null) DrawTextEditingBox(g);
+            if (_overCanvas && BrushErasing && _sel.Contains(_curPt)){
+                float d=_eraseWidth*_ctx.Scale;
+                var circle=new RectangleF(_curPt.X-d/2,_curPt.Y-d/2,d,d);
+                using(var edge=new Pen(Color.FromArgb(155,Color.Black),3))g.DrawEllipse(edge,circle);
+                g.DrawEllipse(Pens.White,circle);
+            }
             g.ResetTransform();
+            g.ResetClip();
 
             using (Pen border = new Pen(Theme.Blue, 2f * IconFont.Scale))
             {
                 g.DrawRectangle(border, dst.X, dst.Y, dst.Width - 1, dst.Height - 1);
             }
 
-            if (CanAdjust)
+            if (_selected && !DrawingMode && !GestureBusy)
             {
                 float r = 3 * IconFont.Scale;
                 for (int i = 0; i < 9; i++)
@@ -251,6 +379,7 @@ namespace QuickShot
                 }
             }
             DrawSizeInfo(g, dst);
+            if(!_selected)DrawMagnifier(g,_curPt);
         }
 
         void DrawSizeInfo(Graphics g, Rectangle dst)
@@ -264,7 +393,10 @@ namespace QuickShot
             int pad = (int)Math.Round(3f * IconFont.Scale);
             float tx = dst.X;
             float ty = dst.Y - margin - sz.Height - pad * 2;
-            if (ty < 0) { ty = dst.Y + margin / 2f; tx = dst.X + margin; }
+            if(_toolbar!=null && _toolbar.Visible && _toolbar.Bounds.IntersectsWith(
+                Rectangle.Ceiling(new RectangleF(tx-pad*2,ty-pad,sz.Width+pad*4,sz.Height+pad*2))))
+                ty=_toolbar.Top-sz.Height-pad*3-margin;
+            if (ty < 0) { ty = dst.Y + margin; tx = dst.X + margin*2; }
             tx = Math.Max(pad * 2, Math.Min(tx, ClientSize.Width - sz.Width - pad * 2));
             using (GraphicsPath path = IconFont.RoundedRect(new RectangleF(tx - pad * 2, ty - pad, sz.Width + pad * 4, sz.Height + pad * 2), 5 * IconFont.Scale))
                 g.FillPath(_brushSizeBg, path);
@@ -309,56 +441,64 @@ namespace QuickShot
             }
         }
 
-        internal const int PixSrcW = 50, PixSrcH = 30, PixScale = 3, PixTextH = 112;
-
+        // Odd source dimensions put the sampled pixel at the exact centre.
+        const int PixSrcW=63, PixSrcH=31;
+        readonly List<PickerScreen> _pickerScreens=new List<PickerScreen>();
+        struct PickerScreen {
+            internal Rectangle Bounds;
+            internal float Scale;
+        }
+        PickerScreen PickerAt(Point pt)
+        {
+            foreach(var monitor in _pickerScreens)
+                if(monitor.Bounds.Contains(pt))return monitor;
+            return new PickerScreen {Bounds=_vs,Scale=IconFont.Scale};
+        }
+        static Rectangle PlacePicker(Rectangle bounds, Point pt, float scale)
+        {
+            int zoom=Math.Max(3,(int)Math.Round(3*scale));
+            int w=PixSrcW*zoom,h=PixSrcH*zoom+(int)Math.Round(84*scale);
+            int gap=(int)Math.Round(14*scale);
+            int x=pt.X+gap,y=pt.Y+gap;
+            if(x+w>=bounds.Right)x=pt.X-gap-w;
+            if(y+h>=bounds.Bottom)y=pt.Y-gap-h;
+            x=Math.Max(bounds.Left+1,Math.Min(bounds.Right-w-1,x));
+            y=Math.Max(bounds.Top+1,Math.Min(bounds.Bottom-h-1,y));
+            return new Rectangle(x,y,w,h);
+        }
         Rectangle MagnifierRect(Point pt)
         {
-            int imgW = PixSrcW * PixScale;
-            int span = (int)Math.Round(10f * IconFont.Scale);
-            int textH = (int)Math.Round(PixTextH * IconFont.Scale);
-            int winH = PixSrcH * PixScale + textH;
-            int lx = pt.X - _vs.Left, ly = pt.Y - _vs.Top;
-            int px = lx + span;
-            if (px + imgW > ClientSize.Width) px = lx - span - imgW;
-            int py = ly + span;
-            if (py + winH > ClientSize.Height) py = ly - span - winH;
-            if (px < 0) px = 0;
-            if (py < 0) py = 0;
-            return new Rectangle(px, py, imgW, winH);
+            var monitor=PickerAt(pt);
+            var r=PlacePicker(monitor.Bounds,pt,monitor.Scale);
+            r.Offset(-_vs.X,-_vs.Y);
+            return r;
         }
-
         void DrawMagnifier(Graphics g, Point pt)
         {
-            int imgW = PixSrcW * PixScale;
-            int imgH = PixSrcH * PixScale;
-            int textH = (int)Math.Round(PixTextH * IconFont.Scale);
-            int winH = imgH + textH;
-
-            int lx = pt.X - _vs.Left, ly = pt.Y - _vs.Top;
-
-            int sx = lx - PixSrcW / 2, sy = ly - PixSrcH / 2;
-            int sw = PixSrcW, sh = PixSrcH, dx = 0, dy = 0;
-            if (sx < 0) { dx = -sx * PixScale; sw += sx; sx = 0; }
-            if (sy < 0) { dy = -sy * PixScale; sh += sy; sy = 0; }
-            if (sx + sw > _screen.Width) sw = _screen.Width - sx;
-            if (sy + sh > _screen.Height) sh = _screen.Height - sy;
-            if (sw <= 0 || sh <= 0) return;
-
-            int px = MagnifierRect(pt).X;
-            int py = MagnifierRect(pt).Y;
+            Rectangle panel=MagnifierRect(pt);
+            if(!g.IsVisible(Rectangle.Inflate(panel,2,2)))return;
+            float scale=PickerAt(pt).Scale;
+            int zoom=panel.Width/PixSrcW;
+            int imgW=panel.Width,imgH=PixSrcH*zoom,winH=panel.Height;
+            int px=panel.X,py=panel.Y;
+            var sample=new Rectangle(pt.X-PixSrcW/2,pt.Y-PixSrcH/2,PixSrcW,PixSrcH);
+            Rectangle visible=Rectangle.Intersect(sample,_vs);
+            if(visible.Width<=0||visible.Height<=0)return;
+            var dest=new Rectangle(px+(visible.Left-sample.Left)*zoom,py+(visible.Top-sample.Top)*zoom,visible.Width*zoom,visible.Height*zoom);
+            visible.Offset(-_vs.X,-_vs.Y);
 
             if (_brushPixBg == null) _brushPixBg = new SolidBrush(Color.FromArgb(153, 0, 0, 0));
             g.FillRectangle(_brushPixBg, px, py, imgW, winH);
-            g.InterpolationMode = InterpolationMode.NearestNeighbor;
-            g.PixelOffsetMode = PixelOffsetMode.Default;
-            g.DrawImage(_screen, new Rectangle(px + dx, py + dy, sw * PixScale, sh * PixScale),
-                new Rectangle(sx, sy, sw, sh), GraphicsUnit.Pixel);
-            g.PixelOffsetMode = PixelOffsetMode.Default;
+            var state=g.Save();
+            g.InterpolationMode=InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode=PixelOffsetMode.Half;
+            g.DrawImage(_screen,dest,visible,GraphicsUnit.Pixel);
+            g.Restore(state);
 
             if (_penPixBorder == null) _penPixBorder = new Pen(Color.Black, 2f);
             g.DrawRectangle(_penPixBorder, px, py, imgW, winH);
 
-            int c = (int)Math.Round(5f * IconFont.Scale);
+            int c = (int)Math.Round(5f * scale);
             if (_brushCross == null) _brushCross = new SolidBrush(Color.FromArgb(128, 26, 128, 255));
             {
                 int cx = px + imgW / 2, cy = py + imgH / 2;
@@ -369,17 +509,25 @@ namespace QuickShot
             }
 
             Color col = GetPixelAt(pt);
-            float fs = 15f * IconFont.Scale;
-            int pad = (int)Math.Round(9f * IconFont.Scale);
+            int centreX=px+(PixSrcW/2)*zoom,centreY=py+(PixSrcH/2)*zoom;
+            g.DrawRectangle(Pens.Black,centreX-2,centreY-2,zoom+3,zoom+3);
+            g.DrawRectangle(Pens.White,centreX-1,centreY-1,zoom+1,zoom+1);
+            int chip=(int)(12*scale);
+            using(var sampleBrush=new SolidBrush(col))
+                g.FillRectangle(sampleBrush,panel.Right-chip-8,py+imgH+7,chip,chip);
+            g.DrawRectangle(Pens.White,panel.Right-chip-8,py+imgH+7,chip,chip);
+            float fs = 12f * scale;
+            int pad = (int)Math.Round(6f * scale);
+            if (_fontPix!=null && Math.Abs(_fontPix.Size-fs)>.01f){_fontPix.Dispose();_fontPix=null;}
             if (_fontPix == null) _fontPix = new Font("Microsoft YaHei", fs, GraphicsUnit.Pixel);
             if (_brushPixFg == null) _brushPixFg = new SolidBrush(Color.White);
             {
                 string[] lines = new string[]
                 {
-                    "HEX (Ctrl+H) : #" + col.R.ToString("X2") + col.G.ToString("X2") + col.B.ToString("X2"),
-                    "RGB (Ctrl+R) : " + col.R + "," + col.G + "," + col.B,
-                    "CMYK (Ctrl+K) : " + CmykText(col),
-                    "POS (Ctrl+P) : X:" + pt.X + " Y:" + pt.Y
+                    "HEX  #" + col.R.ToString("X2") + col.G.ToString("X2") + col.B.ToString("X2"),
+                    "RGB  " + col.R + "," + col.G + "," + col.B,
+                    "CMYK  " + CmykText(col),
+                    "POS  X:" + pt.X + " Y:" + pt.Y
                 };
                 float ty = py + imgH + pad;
                 foreach (string line in lines)
@@ -389,7 +537,7 @@ namespace QuickShot
                 }
             }
 
-            _lastPixRect = new Rectangle(px, py, imgW, winH);
+
         }
 
         Color GetPixelAt(Point screenPt)
@@ -412,12 +560,14 @@ namespace QuickShot
         // Bits 1/2 are the horizontal edges, 4/8 the vertical edges, 16 moves the box.
         int CropGrip(Point pt)
         {
-            if (!CanAdjust) return 0;
+            if (!_selected || DrawingMode || _textBox!=null || GestureBusy) return 0;
+            if (_active!=null && ShapeDragger.HitHandle(_active.GetFrame(),pt,IconFont.Scale)!=ShapeDragger.None)return 0;
             int pad = (int)Math.Ceiling(5 * IconFont.Scale);
             if (!Rectangle.Inflate(_sel, pad, pad).Contains(pt)) return 0;
             int h = Math.Abs(pt.X-_sel.Left)<=pad ? 1 : Math.Abs(pt.X-_sel.Right)<=pad ? 2 : 0;
             int v = Math.Abs(pt.Y-_sel.Top)<=pad ? 4 : Math.Abs(pt.Y-_sel.Bottom)<=pad ? 8 : 0;
-            return h+v == 0 ? 16 : h+v;
+            if(h+v!=0)return h+v;
+            return CanAdjust && (!IsDragMode || HitTest(pt)==null) ? 16 : 0;
         }
 
         internal static Rectangle AdjustCrop(Rectangle box, Rectangle bounds, int grip, int dx, int dy)
@@ -437,6 +587,8 @@ namespace QuickShot
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            if(GestureBusy)return;
+            if(!DrawingMode && e.Clicks>1 && _selected && e.Button==MouseButtons.Left)return;
             Point pt = new Point(e.X + _vs.Left, e.Y + _vs.Top);
             if (e.Button == MouseButtons.Right)
             {
@@ -448,18 +600,21 @@ namespace QuickShot
             _cropGrip = CropGrip(pt);
             if (_cropGrip != 0)
             {
+                if(_cropGrip==16 && _active!=null)ClearSelection();
                 _cropStart = _sel;
                 _cropPointer = pt;
                 Capture = true;
                 _toolbar.Hide();
+                Invalidate();
                 return;
             }
             if (!_selected)
             {
                 _selecting = true;
+                _candidate=WindowAt(pt);
                 _startPt = pt;
                 _curPt = pt;
-                if (!_lastPixRect.IsEmpty) { Invalidate(_lastPixRect); _lastPixRect = Rectangle.Empty; }
+                Invalidate();
                 return;
             }
 
@@ -473,25 +628,77 @@ namespace QuickShot
                 CommitText();
             }
 
-            if (_active != null)
+            if(IsDragMode)
             {
-                int handle = ShapeDragger.HitHandle(_active.GetFrame(), pt, IconFont.Scale);
-                if (handle != ShapeDragger.None) { BeginDrag(_active, handle, pt); return; }
-            }
-
-            ShapeBase hit = HitTest(pt);
-            if (hit != null) { BeginDrag(hit, ShapeDragger.Body, pt); return; }
-
-            _active = null;
-
-            if (_tool == ToolKind.Text)
-            {
-                StartTextInput(pt);
+                if(_active!=null){
+                    if(AtTip(_active as ShapeNumber,pt)){BeginDrag(_active,102,pt);return;}
+                    int handle=ShapeDragger.HitHandle(_active.GetFrame(),pt,IconFont.Scale);
+                    if(handle!=ShapeDragger.None){BeginDrag(_active,handle,pt);return;}
+                }
+                ShapeBase hit=HitTest(pt);
+                if(hit!=null){BeginDrag(hit,AtTip(hit as ShapeNumber,pt)?102:ShapeDragger.Body,pt);return;}
+                ClearSelection();
                 return;
             }
-
+            if(!DrawingMode || !_sel.Contains(pt))return;
+            if(_pointerTool==ToolKind.Text){StartTextInput(pt);return;}
+            if(_pointerTool==ToolKind.Eraser){
+                _curPt=pt;
+                if(_objectErase){
+                    int index=EraseTarget(pt);
+                    if(index>=0){
+                        ShapeBase target=_shapes[index];
+                        Record(index,target.Snapshot(),null);
+                        _shapes.RemoveAt(index);
+                        target.DisposeResources();
+                        Invalidate();
+                    }
+                    return;
+                }
+                if(_shapes.Count==0)return;
+            }
             _drawing = CreateShape(pt);
             Invalidate();
+        }
+
+        int EraseTarget(Point pt)
+        {
+            for(int i=_shapes.Count-1;i>=0;i--){
+                var mask=_shapes[i] as ShapeEraser;
+                if(mask!=null){
+                    // Do not click through a previously cleared patch.
+                    if(mask.RectMode ? mask.GetBounds().Contains(pt) : mask.HitTest(pt))return -1;
+                }else{
+                    var mosaic=_shapes[i] as ShapeMosaic;
+                    if(mosaic!=null && mosaic.RectMode ? mosaic.GetBounds().Contains(pt) : _shapes[i].HitTest(pt))return i;
+                }
+            }
+            return -1;
+        }
+
+        void RefreshRing(Point pt)
+        {
+            int r=(int)Math.Ceiling(_eraseWidth*_ctx.Scale/2)+4;
+            Point p=ToLocal(pt);
+            Invalidate(new Rectangle(p.X-r,p.Y-r,2*r,2*r));
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _overCanvas=false;
+            if(BrushErasing)RefreshRing(_curPt);
+            base.OnMouseLeave(e);
+        }
+
+        void MovePicker(Point pt)
+        {
+            if(pt==_curPt)return;
+            Point old=_curPt;
+            _curPt=pt;
+            Rectangle next=WindowAt(pt);
+            if(next!=_candidate){_candidate=next;Invalidate();return;}
+            Invalidate(Rectangle.Inflate(MagnifierRect(old),3,3));
+            Invalidate(Rectangle.Inflate(MagnifierRect(pt),3,3));
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -510,30 +717,57 @@ namespace QuickShot
                     grip==4 || grip==8 ? Cursors.SizeNS : grip==5 || grip==10 ? Cursors.SizeNWSE : Cursors.SizeNESW;
                 return;
             }
+            if(!_selected&&!_selecting){MovePicker(pt);return;}
             Point old = _curPt;
             _curPt = pt;
 
             if (_selecting)
             {
-                Invalidate();
+                _curPt=SnapWindow(pt);
+                Rectangle box=Rectangle.Union(NormRect(_startPt,old),NormRect(_startPt,_curPt));
+                box.Offset(-_vs.X,-_vs.Y);
+                box.Inflate((int)(160*IconFont.Scale),(int)(45*IconFont.Scale));
+                Invalidate(box);
+                Invalidate(Rectangle.Inflate(MagnifierRect(old),3,3));
+                Invalidate(Rectangle.Inflate(MagnifierRect(_curPt),3,3));
                 return;
             }
 
             if (_drawing != null)
             {
+                var line=_drawing as ShapeLine;
+                Point previous=line==null?old:line.Points[line.Points.Count-1];
                 UpdateDrawing(pt, (Control.ModifierKeys & Keys.Shift) != 0);
-                Invalidate();
-                return;
-            }
-
-            if (!_selected)
-            {
-                Invalidate();
+                if(line==null)Invalidate();
+                else {
+                    Rectangle patch=NormRect(ToLocal(previous),ToLocal(pt));
+                    // Moving a straight segment changes the entire line, not just its tip.
+                    if((ModifierKeys&Keys.Shift)!=0 && line.Points.Count>1)
+                        patch=Rectangle.Union(patch,NormRect(ToLocal(line.Points[line.Points.Count-2]),ToLocal(pt)));
+                    int pad=(int)Math.Ceiling(line.BrushWidth*IconFont.Scale)+5;
+                    patch.Inflate(pad,pad);
+                    Invalidate(patch);
+                }
                 return;
             }
 
             if (_dragHandle >= 0 && _active != null)
             {
+                if(pt==_dragStart && _beforeDrag==null)return;
+                if(_beforeDrag==null)_beforeDrag=_active.Snapshot();
+                if(_dragHandle==102){
+                    ((ShapeNumber)_active).Target=new Point(Math.Max(_sel.Left,Math.Min(_sel.Right-1,pt.X)),Math.Max(_sel.Top,Math.Min(_sel.Bottom-1,pt.Y)));
+                    Invalidate();return;
+                }
+                ShapeArrow arrow=_active as ShapeArrow;
+                if(arrow!=null&&(_dragHandle==100||_dragHandle==101)){
+                    bool shift=(ModifierKeys&Keys.Shift)!=0;
+                    if(_dragHandle==100)arrow.Start=shift?Snap45(arrow.End,pt):pt;
+                    else arrow.End=shift?Snap45(arrow.Start,pt):pt;
+                    _dragFramePaint=arrow.GetFrame();
+                    Invalidate();
+                    return;
+                }
                 Frame baseFrame = Frame.FromRect(_dragFrame0);
                 Frame to;
                 if (_dragHandle == ShapeDragger.Body)
@@ -550,6 +784,14 @@ namespace QuickShot
                 return;
             }
 
+            if(DrawingMode && _pointerTool==ToolKind.Eraser){
+                _overCanvas=true;
+                if(BrushErasing){RefreshRing(old);RefreshRing(pt);}
+                Cursor=_objectErase && _sel.Contains(pt) && EraseTarget(pt)>=0?Cursors.Hand:Cursors.Cross;
+                return;
+            }
+            if(!IsDragMode){Cursor=DrawingMode?Cursors.Cross:Cursors.Default;return;}
+            if(AtTip(_active as ShapeNumber,pt)){Cursor=Cursors.Cross;return;}
             int hoverHandle = _active == null
                 ? ShapeDragger.None
                 : ShapeDragger.HitHandle(_active.GetFrame(), pt, IconFont.Scale);
@@ -559,6 +801,7 @@ namespace QuickShot
             else if (hit != null) desired = hit == _active ? Cursors.SizeAll : Cursors.Hand;
             else desired = IsDragMode ? Cursors.Default : Cursors.Cross;
             if (Cursor != desired) Cursor = desired;
+            if(hit is ShapeMosaic)hit=null;
             if (hit != _hover)
             {
                 _hover = hit;
@@ -568,31 +811,43 @@ namespace QuickShot
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            if(e.Button!=MouseButtons.Left && GestureBusy)return;
             if (_cropGrip != 0)
             {
                 _sel = AdjustCrop(_cropStart, _vs, _cropGrip, e.X + _vs.Left - _cropPointer.X, e.Y + _vs.Top - _cropPointer.Y);
                 _cropGrip = 0;
                 Capture = false;
-                _toolbar.Show();
                 LayoutToolbar();
+                _toolbar.Show();
                 Invalidate();
                 return;
             }
             if (e.Button == MouseButtons.Right && _rightPending)
             {
                 _rightPending = false;
+                Point at=new Point(e.X+_vs.Left,e.Y+_vs.Top);
+                if(_selected && _textBox==null && _sel.Contains(at) && (IsDragMode || _pointerTool==ToolKind.Number)){
+                    var badge=HitTest(at) as ShapeNumber;
+                    if(badge!=null){NumberMenu(badge,e.Location);return;}
+                }
+                if (_active!=null) { ClearSelection(); return; }
                 if (CanFallBackToDrag()) { EnterDragMode(); Invalidate(); return; }
                 if (_selected) { BackToViewing(); return; }
                 Quit();
                 return;
             }
-            if (e.Button == MouseButtons.Right) return;
+            if (e.Button != MouseButtons.Left) return;
 
             if (_dragHandle >= 0)
             {
                 _dragHandle = ShapeDragger.None;
                 _dragFramePaint = Rectangle.Empty;
-                if (_active != null) _active.Commit(_ctx);
+                if (_active != null && _beforeDrag!=null) {
+                    _active.Commit(_ctx);
+                    Record(_shapes.IndexOf(_active),_beforeDrag,_active);
+                    _beforeDrag=null;
+                    SelectShape(_active);
+                }
                 Invalidate();
                 return;
             }
@@ -600,7 +855,9 @@ namespace QuickShot
             if (_selecting)
             {
                 _selecting = false;
-                _sel = NormRect(_startPt, new Point(e.X + _vs.Left, e.Y + _vs.Top));
+                Point end=new Point(e.X+_vs.Left,e.Y+_vs.Top);
+                bool click=Math.Abs(end.X-_startPt.X)<4&&Math.Abs(end.Y-_startPt.Y)<4;
+                _sel=click?_candidate:NormRect(_startPt,SnapWindow(end));
                 if (_sel.Width < 4 || _sel.Height < 4) { Invalidate(); return; }
                 _selected = true;
                 ShowToolbar();
@@ -610,6 +867,16 @@ namespace QuickShot
 
             if (_drawing != null)
             {
+                if(_drawing is ShapeLine && ((ShapeLine)_drawing).Points.Count==1){
+                    _drawing.DisposeResources();_drawing=null;Invalidate();return;
+                }
+                var badge=_drawing as ShapeNumber;
+                if(badge!=null){
+                    Point end=new Point(e.X+_vs.Left,e.Y+_vs.Top);
+                    Point start=badge.Target.Value;
+                    badge.Center=ClampBadge(end,badge);
+                    if(Math.Abs(end.X-start.X)+Math.Abs(end.Y-start.Y)<5*_ctx.Scale || !badge.HasLeader(_ctx.Scale))badge.Target=null;
+                }
                 _drawing.Commit(_ctx);
                 if (_drawing.IsEmpty())
                 {
@@ -618,9 +885,9 @@ namespace QuickShot
                 }
                 else
                 {
-                    DropUndone();
+                    Record(_shapes.Count,null,_drawing);
                     _shapes.Add(_drawing);
-                    _active = _drawing;
+                    _active = null;
                     _drawing = null;
                 }
                 Invalidate();
@@ -629,7 +896,8 @@ namespace QuickShot
 
         void BeginDrag(ShapeBase s, int handle, Point pt)
         {
-            _active = s;
+            SelectShape(s);
+            _beforeDrag=null;
             _hover = s;
             _dragHandle = handle;
             Rectangle f = s.GetFrame();
@@ -638,6 +906,11 @@ namespace QuickShot
             _dragFrame0 = f;
             _dragFramePaint = f;
             _dragStart = pt;
+            ShapeArrow arrow=s as ShapeArrow;
+            if(arrow!=null && handle!=ShapeDragger.Body){
+                if(Math.Abs(arrow.Start.X-pt.X)+Math.Abs(arrow.Start.Y-pt.Y)<14*IconFont.Scale)_dragHandle=100;
+                else if(Math.Abs(arrow.End.X-pt.X)+Math.Abs(arrow.End.Y-pt.Y)<14*IconFont.Scale)_dragHandle=101;
+            }
             s.BeginTransform();
             Cursor = ShapeDragger.CursorFor(handle);
             Invalidate();
@@ -651,6 +924,9 @@ namespace QuickShot
 
         void BeginEditText(ShapeText t)
         {
+            _dragHandle=ShapeDragger.None;
+            _beforeText=t;
+            _textIndex=_shapes.IndexOf(t);
             _shapes.Remove(t);
             _active = null;
             _hover = null;
@@ -667,20 +943,29 @@ namespace QuickShot
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
+            if(BrushErasing && !GestureBusy && _subBar!=null && _sel.Contains(e.X+_vs.Left,e.Y+_vs.Top)){
+                foreach(Control c in _subBar.Controls){
+                    var slider=c as ToolSlider;
+                    if(slider!=null){slider.Step(Math.Sign(e.Delta)*2);return;}
+                }
+            }
             ShapeNumber n = _hover as ShapeNumber;
-            if (_selected && n != null)
+            if (IsDragMode && _selected && n != null && _dragHandle<0 && _drawing==null && _textBox==null)
             {
-                float minR = 6f * IconFont.Scale;
+                float minR = 6f;
+                ShapeBase old=n.Snapshot();
                 if (e.Delta < 0)
                 {
                     if (n.Radius <= minR) return;
-                    n.Radius -= IconFont.Scale;
+                    n.Radius = Math.Max(minR,n.Radius-1);
                 }
                 else
                 {
-                    n.Radius += IconFont.Scale;
+                    n.Radius = Math.Min(96,n.Radius+1);
                 }
-                _numberRadius = n.Radius;
+                Record(_shapes.IndexOf(n),old,n);
+                SelectShape(n);
+                RememberTool();
                 Invalidate();
                 return;
             }
@@ -689,10 +974,11 @@ namespace QuickShot
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
-            if (!_selected || e.Button != MouseButtons.Left) return;
+            if (!_selected || DrawingMode || e.Button != MouseButtons.Left || _drawing!=null || _textBox!=null)return;
             Point pt = new Point(e.X + _vs.Left, e.Y + _vs.Top);
-            ShapeText text = HitTest(pt) as ShapeText;
-            if (text != null) { BeginEditText(text); return; }
+            ShapeText text = IsDragMode?HitTest(pt) as ShapeText:null;
+            if (text != null) { SelectShape(text);BeginEditText(text); return; }
+            if(IsDragMode && HitTest(pt)!=null)return;
             CopyAndQuit();
         }
 
@@ -701,21 +987,59 @@ namespace QuickShot
             for (int i = _shapes.Count - 1; i >= 0; i--)
             {
                 ShapeBase s = _shapes[i];
-                if (!s.Undone && s.HitTest(p)) return s;
+                if (s.HitTest(p)) return s;
             }
             return null;
         }
 
+        static Point PickerStep(Point origin,Keys keyData)
+        {
+            int distance=(keyData & Keys.Shift)!=0?10:1;
+            var direction=keyData & Keys.KeyCode;
+            int horizontal=direction==Keys.Left?-distance:direction==Keys.Right?distance:0;
+            int vertical=direction==Keys.Up?-distance:direction==Keys.Down?distance:0;
+            origin.Offset(horizontal,vertical);
+            return origin;
+        }
+
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (_selected && _textBox == null && _drawing == null && _cropGrip == 0)
+            if (!_selected && !GestureBusy && _textBox==null && (keyData & (Keys.Control|Keys.Alt))==0)
+            {
+                Point origin=Control.MousePosition;
+                Point next=PickerStep(origin,keyData);
+                if(next!=origin){
+                    Cursor.Position=next;
+                    MovePicker(Control.MousePosition);
+                    return true;
+                }
+                if(keyData==Keys.Enter&&!_candidate.IsEmpty){
+                    _sel=_candidate;
+                    _selected=true;
+                    ShowToolbar();
+                    Invalidate();
+                    return true;
+                }
+            }
+            if (_selected && _textBox == null && !GestureBusy)
             {
                 if (keyData == (Keys.Control | Keys.C)) { CopyAndQuit(true); return true; }
                 Keys key = keyData & Keys.KeyCode;
                 int step = (keyData & Keys.Shift) != 0 ? 10 : 1;
                 int dx = key==Keys.Left ? -step : key==Keys.Right ? step : 0;
                 int dy = key==Keys.Up ? -step : key==Keys.Down ? step : 0;
-                if (CanAdjust && (dx!=0 || dy!=0) && (keyData & (Keys.Control | Keys.Alt))==0)
+                if (_active!=null && _dragHandle<0 && (dx!=0||dy!=0) && (keyData & (Keys.Control|Keys.Alt))==0)
+                {
+                    ShapeBase old=_active.Snapshot();
+                    Frame frame=Frame.FromRect(_active.GetFrame());
+                    _active.BeginTransform();
+                    _active.Transform(frame,frame.Offset(dx,dy),_ctx);
+                    _active.Commit(_ctx);
+                    Record(_shapes.IndexOf(_active),old,_active);
+                    Invalidate();
+                    return true;
+                }
+                if ((dx!=0 || dy!=0) && (keyData & (Keys.Control | Keys.Alt))==0)
                 {
                     _sel = AdjustCrop(_sel,_vs,16,dx,dy);
                     LayoutToolbar();
@@ -728,6 +1052,20 @@ namespace QuickShot
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if(_textBox!=null)return;
+            if((_drawing!=null || _selecting) && e.KeyCode!=Keys.Escape)return;
+            if(_dragHandle>=0){
+                if(e.KeyCode==Keys.Escape){
+                    if(_beforeDrag!=null){
+                        int i=_shapes.IndexOf(_active);
+                        _active.DisposeResources();
+                        _shapes[i]=_active=_beforeDrag;
+                        _active.Commit(_ctx);
+                    }
+                    _dragHandle=ShapeDragger.None; _beforeDrag=_hover=null; Invalidate();
+                }
+                return;
+            }
             if (_cropGrip != 0)
             {
                 if (e.KeyCode == Keys.Escape) { _sel=_cropStart; _cropGrip=0; Capture=false; _toolbar.Show(); LayoutToolbar(); Invalidate(); }
@@ -737,6 +1075,7 @@ namespace QuickShot
             {
                 if (_textBox != null) return;
                 if (_drawing != null) { _drawing.DisposeResources(); _drawing = null; Invalidate(); return; }
+                if (_active!=null) { ClearSelection(); return; }
                 if (CanFallBackToDrag()) { EnterDragMode(); Invalidate(); return; }
                 if (_selected) { BackToViewing(); return; }
                 Quit();
@@ -755,13 +1094,14 @@ namespace QuickShot
             }
             else if (e.KeyCode == Keys.Delete)
             {
-                ShapeBase target = _active ?? _hover;
+                ShapeBase target = _active;
                 if (target != null)
                 {
+                    Record(_shapes.IndexOf(target),target.Snapshot(),null);
                     target.DisposeResources();
                     _shapes.Remove(target);
                     if (target == _hover) _hover = null;
-                    if (target == _active) _active = null;
+                    ClearSelection();
                     Cursor = Cursors.Cross;
                     Invalidate();
                 }
@@ -807,48 +1147,6 @@ namespace QuickShot
         {
             try { Clipboard.SetText(text); }
             catch { }
-        }
-
-        void Undo()
-        {
-            for (int i = _shapes.Count - 1; i >= 0; i--)
-            {
-                if (!_shapes[i].Undone)
-                {
-                    _shapes[i].Undone = true;
-                    if (_shapes[i] == _hover) _hover = null;
-                    if (_shapes[i] == _active) _active = null;
-                    Cursor = Cursors.Cross;
-                    Invalidate();
-                    return;
-                }
-            }
-        }
-
-        void Redo()
-        {
-            foreach (ShapeBase s in _shapes)
-            {
-                if (s.Undone)
-                {
-                    s.Undone = false;
-                    Invalidate();
-                    return;
-                }
-            }
-        }
-
-        void DropUndone()
-        {
-            for (int i = _shapes.Count - 1; i >= 0; i--)
-            {
-                if (_shapes[i].Undone)
-                {
-                    _shapes[i].DisposeResources();
-                    _shapes.RemoveAt(i);
-                }
-                else break;
-            }
         }
 
         void StartTextInput(Point screenPt)
@@ -907,6 +1205,12 @@ namespace QuickShot
 
         void TextBoxKeyDown(object sender, KeyEventArgs e)
         {
+            if(e.KeyCode==Keys.Enter&&!e.Shift){
+                e.Handled=e.SuppressKeyPress=true;
+                CommitText();
+                if(e.Control)CopyAndQuit();
+                return;
+            }
             if (e.KeyCode == Keys.Tab)
             {
                 int sel = _textBox.SelectionStart;
@@ -956,9 +1260,13 @@ namespace QuickShot
                 {
                     ShapeText s = BuildTextShape(tb);
                     s.Commit(_ctx);
-                    DropUndone();
-                    _shapes.Add(s);
+                    int at=_beforeText==null?_shapes.Count:_textIndex;
+                    Record(at,_beforeText,s);
+                    _shapes.Insert(at,s);
+                    if(IsDragMode)_active=s;
                 }
+                if(string.IsNullOrEmpty(tb.Text)&&_beforeText!=null)Record(_textIndex,_beforeText,null);
+                _beforeText=null;
                 tb.Leave -= TextBoxLeave;
                 Controls.Remove(tb);
                 tb.Dispose();
@@ -974,7 +1282,7 @@ namespace QuickShot
 
         static readonly Color[] Palette = new Color[]
         {
-            Color.FromArgb(0xCF, 0x13, 0x22), Color.FromArgb(0xD4, 0x88, 0x06),
+            Color.FromArgb(0xF4, 0x43, 0x43), Color.FromArgb(0xD4, 0x88, 0x06),
             Color.FromArgb(0x38, 0x9E, 0x0D), Color.FromArgb(0x13, 0xC2, 0xC2),
             Color.FromArgb(0x09, 0x58, 0xD9), Color.FromArgb(0x72, 0x2E, 0xD1),
             Color.FromArgb(0xEB, 0x2F, 0x96), Color.FromArgb(0x00, 0x00, 0x00),
@@ -987,6 +1295,7 @@ namespace QuickShot
             if (_tip != null) { _tip.Dispose(); _tip = null; }
             _tip = new ToolTip { InitialDelay = 500, ReshowDelay = 160 };
 
+            IconFont.ToolbarScale=Native.ToolbarDpi(Screen.FromRectangle(_sel).Bounds);
             _toolbar = new ToolbarPanel();
             _toolbar.BackColor = Theme.Bg;
             _toolbar.BorderStyle = BorderStyle.None;
@@ -1002,7 +1311,7 @@ namespace QuickShot
 
         void BuildMainBar()
         {
-            int bs = (int)Math.Round(32f * IconFont.Scale);
+            int bs = (int)Math.Round(32f * IconFont.ToolbarScale);
 
             FlowLayoutPanel bar = new FlowLayoutPanel();
             bar.FlowDirection = FlowDirection.LeftToRight;
@@ -1012,31 +1321,24 @@ namespace QuickShot
             bar.BackColor = Theme.Bg;
             bar.Padding = new Padding(5);
 
-            ToolKind[] kinds = new ToolKind[]
-            {
-                ToolKind.Drag,
-                ToolKind.Rect, ToolKind.Ellipse, ToolKind.Arrow, ToolKind.Number,
-                ToolKind.Line, ToolKind.Text, ToolKind.Mosaic, ToolKind.Eraser
-            };
-            int[] codes = new int[] { 0, 0xE8E8, 0xE6BC, 0xE603, 0xE776, 0xE601, 0xE6EC, 0xE82E, 0xE6BE };
+            ToolKind[] kinds = Tools;
+            Symbol[] icons = { Symbol.Move, Symbol.Rect, Symbol.Ellipse, Symbol.Arrow, Symbol.Number,
+                               Symbol.Pencil, Symbol.Text, Symbol.Mosaic, Symbol.Eraser };
             string[] names = new string[] { "拖动", "矩形", "椭圆", "箭头", "编号", "线条", "文字", "马赛克", "擦除" };
 
             _toolBtns = new List<IconButton>();
             for (int i = 0; i < kinds.Length; i++)
             {
                 ToolKind k = kinds[i];
-                IconButton b = new IconButton((char)codes[i], names[i].Substring(0, 1), names[i]);
-                if (k == ToolKind.Drag)
-                {
-                    IconButton self = b;
-                    b.CustomGlyph = delegate (Graphics g, Color fg) { DrawMoveIcon(g, fg, self.Size); };
-                }
-                b.Selected = (_toolActive && _tool == k);
+                IconButton b = new IconButton(icons[i], names[i]);
+                b.Selected = (_toolActive && _pointerTool == k);
                 b.Click += delegate
                 {
-                    if (k != ToolKind.Drag && _toolActive && _tool == k)
+                    if(GestureBusy)return;
+                    if (k != ToolKind.Drag && _toolActive && _pointerTool == k)
                     {
                         _toolActive = false;
+                    _active=null;Invalidate();
                         foreach (IconButton t in _toolBtns) { t.Selected = false; t.Invalidate(); }
                         BuildSubBar(true);
                         LayoutToolbar();
@@ -1044,68 +1346,54 @@ namespace QuickShot
                     }
                     ApplyTool(k, b);
                 };
-                _tip.SetToolTip(b, k == ToolKind.Drag ? "拖动选区或标注\n标注前可用方向键微调，Shift 加速" : names[i]);
+                _tip.SetToolTip(b, k == ToolKind.Drag ? "拖动选区或标注\n方向键微调，Shift 加速" : k==ToolKind.Number?"编号 · 单击放置，从目标拖出引导线":names[i]);
                 _toolBtns.Add(b);
                 bar.Controls.Add(b);
             }
             bar.Controls.Add(MakeSeparator(bs));
 
-            string[] colorNames = new string[] { "红", "黄", "绿", "青", "蓝", "紫", "粉", "黑", "白" };
-            _colorCells = new List<ColorCell>();
-            for (int i = 0; i < Palette.Length; i++)
-            {
-                Color c = Palette[i];
-                ColorCell cell = new ColorCell(c);
-                cell.Selected = (_color.ToArgb() == c.ToArgb());
-                cell.Clicked += delegate
-                {
-                    _color = c;
-                    SyncTextBoxStyle();
-                    foreach (ColorCell t in _colorCells) { t.Selected = (t == cell); t.Invalidate(); }
-                };
-                _tip.SetToolTip(cell, colorNames[i]);
-                _colorCells.Add(cell);
-                bar.Controls.Add(cell);
-            }
-            bar.Controls.Add(MakeSeparator(bs));
 
-            bar.Controls.Add(MakeActionButton('\uED85', "↶", "撤销 (Ctrl+Z)", delegate { Undo(); }));
-            bar.Controls.Add(MakeActionButton('\uED8A', "↷", "重做 (Ctrl+Y)", delegate { Redo(); }));
-            bar.Controls.Add(MakeActionButton('\uE62D', "✕", "退出 (ESC)", delegate { Quit(); }));
-            bar.Controls.Add(MakeActionButton('\uE608', "⇩", "保存 (Ctrl+S)", delegate { SaveToFile(); }));
+
+            bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
+            bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
+            bar.Controls.Add(MakeActionButton(Symbol.Close, "退出 (ESC)", delegate { Quit(); }));
+            bar.Controls.Add(MakeActionButton(Symbol.Save, "保存 (Ctrl+S)", delegate { SaveToFile(); }));
             if (_returnPng)
             {
-                IconButton copy = MakeActionButton(' ', "", "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
-                copy.CustomGlyph = delegate(Graphics g, Color color)
-                {
-                    float u = copy.Width / 32f;
-                    using (Pen pen = new Pen(color, 1.6f*u))
-                    {
-                        g.DrawRectangle(pen, 13*u, 13*u, 11*u, 11*u);
-                        g.DrawLines(pen, new PointF[] {new PointF(10*u,19*u),new PointF(8*u,19*u),
-                            new PointF(8*u,8*u),new PointF(19*u,8*u),new PointF(19*u,10*u)});
-                    }
-                };
+                IconButton copy = MakeActionButton(Symbol.Copy, "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
                 bar.Controls.Add(copy);
             }
-            IconButton done = MakeActionButton('\uE6AD', "✓", _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); });
+            IconButton done = MakeActionButton(Symbol.Done, _returnPng ? "插入聊天 (Enter / 双击)" : "复制到剪贴板 (Enter / 双击)", delegate { CopyAndQuit(); });
             done.Primary = true;
             bar.Controls.Add(done);
 
             bar.PerformLayout();
             _mainBar = bar;
+            HistoryButtons();
             _toolbar.Controls.Add(bar);
         }
 
-        bool IsDragMode { get { return _toolActive && _tool == ToolKind.Drag; } }
+        // _tool drives the property panel. Selecting an object must not change pointer mode.
+        ToolKind _pointerTool=ToolKind.Drag;
+        bool IsDragMode { get { return _toolActive && _pointerTool==ToolKind.Drag; } }
+        bool DrawingMode { get { return _toolActive && !IsDragMode; } }
+        bool GestureBusy { get { return _drawing!=null || _dragHandle>=0 || _cropGrip!=0 || _selecting; } }
+        void ClearSelection()
+        {
+            _active=_hover=null;
+            if(IsDragMode && _tool!=ToolKind.Drag)EnterDragMode();
+            Invalidate();
+        }
 
-        bool CanFallBackToDrag() { return _selected && _toolActive && _tool != ToolKind.Drag; }
+        bool CanFallBackToDrag() { return _selected && DrawingMode; }
 
         void ApplyTool(ToolKind k, IconButton btn)
         {
-            _tool = k;
+            if(GestureBusy)return;
+            if(_textBox!=null)CommitText();
+            _pointerTool=_tool = k;
             _toolActive = true;
-            if (k == ToolKind.Arrow || k == ToolKind.Number) _filled = true;
+            _active=_hover=null;RestoreTool();Invalidate();
             if (_toolBtns != null) foreach (IconButton t in _toolBtns) { t.Selected = (t == btn); t.Invalidate(); }
             Cursor = k == ToolKind.Drag ? Cursors.Default : Cursors.Cross;
             RefreshSubBar(true);
@@ -1113,7 +1401,7 @@ namespace QuickShot
 
         void EnterDragMode()
         {
-            if (_toolBtns == null || _toolBtns.Count == 0) { _tool = ToolKind.Drag; _toolActive = true; return; }
+            if (_toolBtns == null || _toolBtns.Count == 0) { _pointerTool=_tool = ToolKind.Drag; _toolActive = true; return; }
             ApplyTool(ToolKind.Drag, _toolBtns[0]);
         }
 
@@ -1121,12 +1409,14 @@ namespace QuickShot
         {
             if (_textBox != null) CommitText();
             DisposeShapes();
+            _past.Clear();_future.Clear();
             _active = null;
             _hover = null;
             _drawing = null;
             _dragHandle = ShapeDragger.None;
             _dragFramePaint = Rectangle.Empty;
             _selected = false;
+            _candidate=WindowAt(_curPt);
             _selecting = false;
             _sel = Rectangle.Empty;
             _toolActive = false;
@@ -1144,39 +1434,6 @@ namespace QuickShot
             if (_tip != null) { _tip.Dispose(); _tip = null; }
         }
 
-        static void DrawMoveIcon(Graphics g, Color color, Size size)
-        {
-            float cx = size.Width / 2f, cy = size.Height / 2f;
-            float arm = 6f * IconFont.Scale;
-            float head = 3.2f * IconFont.Scale;
-            float tip = 2.8f * IconFont.Scale;
-            float back = 0.6f * head;
-            using (Pen p = new Pen(color, Math.Max(1f, 1.3f * IconFont.Scale)))
-            using (SolidBrush b = new SolidBrush(color))
-            {
-                p.StartCap = LineCap.Round;
-                p.EndCap = LineCap.Round;
-                g.DrawLine(p, cx - arm, cy, cx + arm, cy);
-                g.DrawLine(p, cx, cy - arm, cx, cy + arm);
-                g.FillPolygon(b, new PointF[] {
-                    new PointF(cx, cy - arm - tip),
-                    new PointF(cx - head, cy - arm + back),
-                    new PointF(cx + head, cy - arm + back) });
-                g.FillPolygon(b, new PointF[] {
-                    new PointF(cx, cy + arm + tip),
-                    new PointF(cx - head, cy + arm - back),
-                    new PointF(cx + head, cy + arm - back) });
-                g.FillPolygon(b, new PointF[] {
-                    new PointF(cx - arm - tip, cy),
-                    new PointF(cx - arm + back, cy - head),
-                    new PointF(cx - arm + back, cy + head) });
-                g.FillPolygon(b, new PointF[] {
-                    new PointF(cx + arm + tip, cy),
-                    new PointF(cx + arm - back, cy - head),
-                    new PointF(cx + arm - back, cy + head) });
-            }
-        }
-
         void RefreshSubBar(bool toolChanged)
         {
             if (InvokeRequired) { BeginInvoke(new Action<bool>(RefreshSubBar), toolChanged); return; }
@@ -1184,31 +1441,9 @@ namespace QuickShot
             LayoutToolbar();
         }
 
-        void ResetSubValues()
-        {
-            _filled = (_tool == ToolKind.Arrow || _tool == ToolKind.Number);
-            _rectMode = false;
-            _bold = false;
-            ResetSliderValues();
-        }
-
-        void ResetSliderValues()
-        {
-            switch (_tool)
-            {
-                case ToolKind.Rect:
-                case ToolKind.Ellipse: _strokeWidth = 3; break;
-                case ToolKind.Arrow: _arrowSize = 18; break;
-                case ToolKind.Line: _brushWidth = 3; break;
-                case ToolKind.Text: _fontSize = 26; break;
-                case ToolKind.Mosaic:
-                case ToolKind.Eraser: _mosaicBrush = 32; break;
-            }
-        }
-
         void BuildSubBar(bool toolChanged)
         {
-            if (toolChanged) ResetSubValues(); else ResetSliderValues();
+            _sliderEditing=false;
             if (_subBar != null) { _toolbar.Controls.Remove(_subBar); _subBar.Dispose(); _subBar = null; }
 
             FlowLayoutPanel bar = new FlowLayoutPanel();
@@ -1218,45 +1453,77 @@ namespace QuickShot
             bar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             bar.BackColor = Theme.Bg;
             bar.Padding = new Padding(2);
+            if(_toolActive && _tool!=ToolKind.Drag && _tool!=ToolKind.Mosaic && _tool!=ToolKind.Eraser)
+            {
+                string[] colorNames = new string[] { "红", "黄", "绿", "青", "蓝", "紫", "粉", "黑", "白" };
+                _colorCells = new List<ColorCell>();
+                for (int i = 0; i < Palette.Length; i++)
+                {
+                    Color c = Palette[i];
+                    ColorCell cell = new ColorCell(c);
+                    cell.Selected = (_color.ToArgb() == c.ToArgb());
+                    cell.Clicked += delegate
+                    {
+                        _color = c;
+                        ApplyStyleChange();
+                        foreach (ColorCell t in _colorCells) { t.Selected = (t == cell); t.Invalidate(); }
+                    };
+                    _tip.SetToolTip(cell, colorNames[i]);
+                    _colorCells.Add(cell);
+                    bar.Controls.Add(cell);
+                }
+                bar.Controls.Add(MakeSeparator((int)Math.Round(28f * IconFont.ToolbarScale)));
+            }
 
             if (_toolActive)
             {
                 switch (_tool)
                 {
                     case ToolKind.Rect:
-                        AddFillToggle(bar, "填充", '\uE602', "■");
+                        AddFillToggle(bar, "填充", Symbol.SolidRect);
                         if (!_filled) AddSlider(bar, 16f, 1f, _strokeWidth, delegate (float v) { _strokeWidth = (int)Math.Round(v); });
                         break;
 
                     case ToolKind.Ellipse:
-                        AddFillToggle(bar, "填充", '\uE600', "●");
+                        AddFillToggle(bar, "填充", Symbol.SolidEllipse);
                         if (!_filled) AddSlider(bar, 16f, 1f, _strokeWidth, delegate (float v) { _strokeWidth = (int)Math.Round(v); });
                         break;
 
                     case ToolKind.Arrow:
-                        AddFillToggle(bar, "实心", '\uE604', "▲");
+                        AddFillToggle(bar, "实心箭头 / 开口箭头", Symbol.SolidArrow);
                         AddSlider(bar, 60f, 8f, _arrowSize, delegate (float v) { _arrowSize = (int)Math.Round(v); });
                         break;
 
                     case ToolKind.Number:
-                        AddFillToggle(bar, "填充", '\uE605', "●");
+                        AddFillToggle(bar, "填充", Symbol.SolidEllipse);
                         break;
 
                     case ToolKind.Line:
-                        AddFillToggle(bar, "半透明", '\uE607', "◐", _semiTransparent, delegate { _semiTransparent = !_semiTransparent; });
+                        AddFillToggle(bar, "半透明", Symbol.Opacity, _semiTransparent, delegate { _semiTransparent = !_semiTransparent; });
                         AddSlider(bar, 60f, 1f, _brushWidth, delegate (float v) { _brushWidth = (int)Math.Round(v); });
                         break;
 
                     case ToolKind.Text:
-                        AddTextToggle(bar, '\uE634', "B", _bold, delegate { _bold = !_bold; });
-                        AddTextToggle(bar, '\uE682', "I", _italic, delegate { _italic = !_italic; });
+                        AddTextToggle(bar, Symbol.Bold, _bold, delegate { _bold = !_bold; });
+                        AddTextToggle(bar, Symbol.Italic, _italic, delegate { _italic = !_italic; });
                         AddSlider(bar, 66f, 16f, _fontSize, delegate (float v) { _fontSize = (int)Math.Round(v); });
                         break;
 
-                    case ToolKind.Mosaic:
                     case ToolKind.Eraser:
-                        AddFillToggle(bar, "矩形", '\uE602', "■", _rectMode, delegate { _rectMode = !_rectMode; });
-                        if (!_rectMode) AddSlider(bar, 86f, 26f, _mosaicBrush, delegate (float v) { _mosaicBrush = (int)Math.Round(v); });
+                        if(!IsDragMode){
+                            AddFillToggle(bar,"笔刷擦除 · 滚轮调整大小",Symbol.Eraser,BrushErasing,delegate{_objectErase=_rectMode=false;Invalidate();});
+                            AddFillToggle(bar,"矩形擦除",Symbol.Rect,_rectMode,delegate{_objectErase=false;_rectMode=true;Invalidate();});
+                            AddFillToggle(bar,"单击擦除整条标注",Symbol.ObjectErase,_objectErase,delegate{_objectErase=true;_rectMode=false;Invalidate();});
+                        }
+                        if(!_rectMode && !_objectErase)AddSlider(bar,96f,2f,_eraseWidth,delegate(float v){
+                            RefreshRing(_curPt);
+                            _eraseWidth=(int)Math.Round(v);
+                            RefreshRing(_curPt);
+                        });
+                        break;
+                    case ToolKind.Mosaic:
+                        if(!IsDragMode)AddFillToggle(bar, "矩形", Symbol.SolidRect, _rectMode, delegate { _active=_hover=null; _rectMode = !_rectMode; Invalidate(); });
+                        AddSlider(bar, 86f, 26f, _mosaicBrush, delegate (float v) { _mosaicBrush = (int)Math.Round(v); });
                         break;
                 }
             }
@@ -1269,45 +1536,49 @@ namespace QuickShot
             SyncTextBoxStyle();
         }
 
-        void AddFillToggle(FlowLayoutPanel bar, string label, char glyph, string fallback)
+        void AddFillToggle(FlowLayoutPanel bar, string label, Symbol glyph)
         {
-            AddFillToggle(bar, label, glyph, fallback, _filled, delegate { _filled = !_filled; });
+            AddFillToggle(bar, label, glyph, _filled, delegate { _filled = !_filled; });
         }
 
-        void AddFillToggle(FlowLayoutPanel bar, string label, char glyph, string fallback, bool state, Action toggle)
+        void AddFillToggle(FlowLayoutPanel bar, string label, Symbol glyph, bool state, Action toggle)
         {
-            FillButton fb = new FillButton(state, label, glyph, fallback);
-            fb.Click += delegate { toggle(); RefreshSubBar(false); };
+            FillButton fb = new FillButton(state, label, glyph);
+            fb.Click += delegate { toggle(); ApplyStyleChange(); RefreshSubBar(false); };
             _tip.SetToolTip(fb, label);
             bar.Controls.Add(fb);
         }
 
-        void AddTextToggle(FlowLayoutPanel bar, char glyph, string fallback, bool state, Action toggle)
+        void AddTextToggle(FlowLayoutPanel bar, Symbol glyph, bool state, Action toggle)
         {
-            TextToggleButton tb = new TextToggleButton(state, glyph, fallback, glyph == '\uE634' ? "粗体" : "斜体");
-            tb.Click += delegate { toggle(); RefreshSubBar(false); };
-            _tip.SetToolTip(tb, glyph == '\uE634' ? "粗体" : "斜体");
+            TextToggleButton tb = new TextToggleButton(state, glyph, glyph == Symbol.Bold ? "粗体" : "斜体");
+            tb.Click += delegate { toggle(); ApplyStyleChange(); RefreshSubBar(false); };
+            _tip.SetToolTip(tb, glyph == Symbol.Bold ? "粗体" : "斜体");
             bar.Controls.Add(tb);
         }
 
         void AddSlider(FlowLayoutPanel bar, float max, float min, float val, Action<float> changed)
         {
             ToolSlider sl = new ToolSlider(max, min, val);
-            BrushPreview preview = new BrushPreview(val * IconFont.Scale);
+            BrushPreview preview = new BrushPreview(val * IconFont.ToolbarScale);
             sl.ValueChanged += delegate
             {
                 changed(sl.Val);
-                SyncTextBoxStyle();
-                preview.SetValue(sl.Val * IconFont.Scale);
+                ApplyStyleChange(true);
+                preview.SetValue(sl.Val * IconFont.ToolbarScale);
             };
-            _tip.SetToolTip(sl, "拖动或滚轮调节");
+            sl.MouseUp+=delegate { _sliderEditing=false; };
+            preview.Kind=_tool;
+            preview.Filled=_filled;
+            preview.Ink=delegate{return _color;};
+            _tip.SetToolTip(sl, _tool==ToolKind.Mosaic?"马赛克颗粒和笔宽":"拖动或滚轮调节");
             bar.Controls.Add(sl);
             bar.Controls.Add(preview);
         }
 
-        IconButton MakeActionButton(char glyph, string fallback, string tip, EventHandler action)
+        IconButton MakeActionButton(Symbol glyph, string tip, EventHandler action)
         {
-            IconButton b = new IconButton(glyph, fallback, tip);
+            IconButton b = new IconButton(glyph, tip);
             b.Click += delegate { action(b, EventArgs.Empty); };
             _tip.SetToolTip(b, tip);
             return b;
@@ -1317,7 +1588,7 @@ namespace QuickShot
         {
             Panel p = new Panel();
             p.Width = 1;
-            p.Height = (int)Math.Round(20f * IconFont.Scale);
+            p.Height = (int)Math.Round(20f * IconFont.ToolbarScale);
             p.BackColor = Theme.Splitter;
             p.Margin = new Padding(4, Math.Max(0, (btnSize - p.Height) / 2), 4, 0);
             return p;
@@ -1329,23 +1600,21 @@ namespace QuickShot
             int w = _toolbar.Width, h = _toolbar.Height;
             g.Clear(Theme.Bg);
 
-            using (Pen p = new Pen(Theme.Splitter, Math.Max(1f, IconFont.Scale)))
+            using (Pen p = new Pen(Theme.Splitter, Math.Max(1f, IconFont.ToolbarScale)))
             {
                 g.DrawRectangle(p, 0, 0, w - 1, h - 1);
                 if (_subBar == null) return;
 
-                float subTop = _subBar.Top - 1f * IconFont.Scale;
-                float halfW = 3f * IconFont.Scale;
-                float tipY = subTop - halfW;
-                g.DrawLines(p, new PointF[]
-                {
-                    new PointF(0.5f, subTop),
-                    new PointF(_subArrowX - halfW, subTop),
-                    new PointF(_subArrowX, tipY),
-                    new PointF(_subArrowX + halfW, subTop),
-                    new PointF(w - 0.5f, subTop)
-                });
+                float y=_subBar.Top<_mainBar.Top?_mainBar.Top-2:_subBar.Top-2;
+                g.DrawLine(p,4,y,w-4,y);
             }
+        }
+
+        internal static Rectangle ClampToolbar(Rectangle monitor,Rectangle bar)
+        {
+            bar.X=Math.Max(monitor.Left+8,Math.Min(bar.X,monitor.Right-bar.Width-8));
+            bar.Y=Math.Max(monitor.Top+8,Math.Min(bar.Y,monitor.Bottom-bar.Height-8));
+            return bar;
         }
 
         void LayoutToolbar()
@@ -1353,39 +1622,33 @@ namespace QuickShot
             if (_toolbar == null || _mainBar == null) return;
 
             Rectangle monitor = Screen.FromRectangle(_sel).Bounds;
+            if(IconFont.ToolbarScale!=Native.ToolbarDpi(monitor)){ShowToolbar();return;}
+            monitor.Intersect(_vs);
             monitor.Offset(-_vs.Left,-_vs.Top);
-            int maxWidth = Math.Max(100, monitor.Width - 20);
-            _mainBar.MaximumSize = new Size(maxWidth, 0);
-            _mainBar.WrapContents = true;
+            int maxWidth=Math.Max(96,monitor.Width-20);
+            _mainBar.MaximumSize=new Size(maxWidth,0);
+            _mainBar.WrapContents=true;
             _mainBar.PerformLayout();
-            int mainH = _mainBar.Height;
-            bool hasSub = _subBar != null;
-            int w = Math.Max(_mainBar.Width, hasSub ? _subBar.Width : 0) + 4;
-            int h = mainH + (hasSub ? _subBar.Height + 3 : 0) + 4;
-            _toolbar.Size = new Size(w, h);
-
-            _mainBar.Location = new Point(2, 2);
-            if (hasSub) _subBar.Location = new Point(2, mainH + 5);
-
-            int bs = (int)Math.Round(32f * IconFont.Scale);
-            int selIdx = 0;
-            for (int i = 0; i < _toolBtns.Count; i++) if (_toolBtns[i].Selected) { selIdx = i; break; }
-            _subArrowX = 2 + _toolBtns[selIdx].Left + bs / 2;
-            bool centerMode = hasSub && _subArrowX + (int)Math.Round(6f * IconFont.Scale) > w;
-
-            int left = _sel.Left - _vs.Left + (_sel.Width-w)/2;
-            int top = _sel.Bottom - _vs.Top + 8;
-            if (top + _toolbar.Height > monitor.Bottom - 8) top = _sel.Top - _vs.Top - _toolbar.Height - 8;
-            if (top < monitor.Top + 8) top = monitor.Bottom - h - 8;
-            if (centerMode)
-            {
-                int btnCenter = _sel.Left - _vs.Left + (int)_subArrowX;
-                left = btnCenter - w / 2;
-                _subArrowX = w / 2f;
+            int w=_mainBar.Width+4, mainH=_mainBar.Height;
+            int extra=0;
+            if(_subBar!=null){
+                _subBar.MaximumSize=new Size(w-4,0);
+                _subBar.WrapContents=true;
+                _subBar.PerformLayout();
+                extra=_subBar.Height+3;
             }
-            left = Math.Max(monitor.Left+8, Math.Min(left, monitor.Right-w-8));
-            if (left < 0) left = 0;
-            _toolbar.Location = new Point(left, top);
+            int h=mainH+extra+4;
+            int reserve=mainH+4+(int)Math.Ceiling(46*IconFont.ToolbarScale);
+            int below=_sel.Bottom-_vs.Top+8, above=_sel.Top-_vs.Top-8;
+            bool flip=monitor.Bottom-8-below<reserve;
+            if(flip && above-monitor.Top-8<reserve)above=monitor.Bottom-8;
+            int top=flip?above-h:below;
+            int left=_sel.Right-_vs.Left-w;
+            _toolbar.SuspendLayout();
+            _toolbar.Bounds=ClampToolbar(monitor,new Rectangle(left,top,w,h));
+            _mainBar.Location=new Point(2,2+(flip?extra:0));
+            if(_subBar!=null)_subBar.Location=new Point(Math.Max(2,(w-_subBar.Width)/2),flip?2:mainH+5);
+            _toolbar.ResumeLayout();
             _toolbar.Invalidate();
             Invalidate();
         }
@@ -1400,10 +1663,13 @@ namespace QuickShot
                 g.PixelOffsetMode = PixelOffsetMode.Half;
                 g.DrawImage(_screen, new Rectangle(0, 0, bmp.Width, bmp.Height), src, GraphicsUnit.Pixel);
                 g.InterpolationMode = InterpolationMode.Default;
+                g.PixelOffsetMode=PixelOffsetMode.Default;
+                g.SmoothingMode=SmoothingMode.AntiAlias;
                 g.TranslateTransform(-_sel.X, -_sel.Y);
                 foreach (ShapeBase s in _shapes)
                 {
-                    if (!s.Undone) s.Paint(g, _ctx);
+                    if(s is ShapeMosaic)s.Commit(_ctx);
+                    s.Paint(g, _ctx);
                 }
                 if (_textBox != null) BuildTextShape(_textBox).Paint(g, _ctx);
                 g.ResetTransform();
@@ -1475,6 +1741,7 @@ namespace QuickShot
                 _active = null;
                 _hover = null;
                 DisposeShapes();
+                _past.Clear(); _future.Clear();
                 if (lastDrawing != null && !drawingInList) lastDrawing.DisposeResources();
                 if (lastActive != null && !activeInList && !object.ReferenceEquals(lastActive, lastDrawing))
                 {

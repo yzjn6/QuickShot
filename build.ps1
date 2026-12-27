@@ -1,7 +1,6 @@
-$csc = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+﻿$csc = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $out = Join-Path $PSScriptRoot 'QuickShot.exe'
 $src = Join-Path $PSScriptRoot 'src'
-$font = Join-Path $PSScriptRoot 'Res\iconfont.ttf'
 $icon = Join-Path $PSScriptRoot 'Res\logo.ico'
 
 if (-not (Test-Path $csc)) {
@@ -12,7 +11,6 @@ if (-not (Test-Path $csc)) {
 & $csc /nologo /optimize+ /target:winexe /out:$out `
        /recurse:"$src\*.cs" `
        /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.dll `
-       /resource:"$font,QuickShot.iconfont.ttf" `
        /win32icon:"$icon"
 
 if ($LASTEXITCODE -eq 0) {

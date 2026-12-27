@@ -1,0 +1,44 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+namespace QuickShot {
+ internal sealed partial class CaptureForm {
+  internal static string CheckModes(){
+   var area=new Rectangle(0,0,640,400);
+   using(var bmp=new Bitmap(area.Width,area.Height))
+   using(var f=new CaptureForm(bmp,area,false,System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"review-settings"))){
+    using(var g=Graphics.FromImage(bmp)){
+     g.Clear(Color.White);
+     g.FillRectangle(Brushes.Green,280,0,360,400);
+     g.FillRectangle(Brushes.Black,100,100,1,1);
+     g.FillRectangle(Brushes.Black,350,100,1,1);
+    }
+    f._selected=true;f._sel=area;f.ShowToolbar();
+    Action<ToolKind> choose=k=>f.ApplyTool(k,f._toolBtns[Array.IndexOf(Tools,k)]);
+    Action<int,int> draw=(x,y)=>{
+     f.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,100,100,0));
+     if(x!=100||y!=100)f.OnMouseMove(new MouseEventArgs(MouseButtons.Left,0,x,y,0));
+     f.OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,x,y,0));
+    };
+    choose(ToolKind.Mosaic);f._rectMode=false;
+    draw(100,100);
+    using(var result=f.RenderResult())if(result.GetPixel(100,100).R<180)return "fail:dot";
+    foreach(var tool in new[]{ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,ToolKind.Line,ToolKind.Number,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Text}){
+     choose(tool);draw(210,180);
+     if(tool==ToolKind.Text){if(f._textBox==null)return "fail:text";f._textBox.Text="sample";f.CommitText();}
+     if(f._active!=null||f._shapes.Count!=2||!f.DrawingMode)return "fail:draw "+tool;
+     f.Undo();if(f._shapes.Count!=1||!f.DrawingMode)return "fail:undo "+tool;
+     f.Redo();if(f._active!=null||f._pointerTool!=tool)return "fail:redo "+tool;
+     f.Undo();
+    }
+    choose(ToolKind.Drag);draw(350,100);
+    if(!f.IsDragMode||!(f._active is ShapeMosaic))return "fail:move";
+    using(var result=f.RenderResult()){
+     Color pixel=result.GetPixel(350,100);
+     if(pixel.R>25||pixel.G<90||result.GetPixel(100,100).R!=0)return "fail:resample";
+    }
+    return "ok";
+   }
+  }
+ }
+}

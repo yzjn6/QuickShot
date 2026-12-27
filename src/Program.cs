@@ -11,11 +11,12 @@ namespace QuickShot
         [STAThread]
         static void Main(string[] args)
         {
+            IntPtr previous = Native.GetForegroundWindow();
             var boot = System.Diagnostics.Stopwatch.StartNew();
 
             try
             {
-                if (!Native.SetProcessDpiAwarenessContext(-2))
+                if (!Native.SetProcessDpiAwarenessContext(-4))
                 {
                     Native.SetProcessDPIAware();
                 }
@@ -35,7 +36,6 @@ namespace QuickShot
             {
                 IconFont.Scale = g0.DpiY / 96f;
             }
-            IconFont.Load();
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -62,11 +62,15 @@ namespace QuickShot
 
             using (CaptureForm form = new CaptureForm(screen, vs, Array.IndexOf(args, "--stdout-png") >= 0))
             {
+                form.FormClosing += delegate {
+                    if(previous!=IntPtr.Zero && Native.GetForegroundWindow()==form.Handle)
+                        Native.SetForegroundWindow(previous);
+                };
                 Application.Run(form);
             }
         }
 
-        static string RunHitAssertions()
+        internal static string RunHitAssertions()
         {
             ShapeEllipse el = new ShapeEllipse { Start = new Point(-45, -50), End = new Point(55, 50), StrokeWidth = 10 };
             if (!el.HitTest(new Point(55, 0))) return "fail:ellipse_ring_hit";
@@ -93,27 +97,17 @@ namespace QuickShot
             return "ok";
         }
 
-        static string RunControlSmoke()
+        internal static string RunControlSmoke()
         {
             string stage = "panel";
             try
             {
-                stage = "iconfont_gc";
-                IconFont.Load();
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
-                using (Font probe = IconFont.Make(14f))
-                {
-                    if (probe == null) return "fail:iconfont_null";
-                }
-
                 using (ToolbarPanel panel = new ToolbarPanel())
                 using (Bitmap bmp = new Bitmap(160, 48))
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
                     stage = "iconbutton";
-                    IconButton ib = new IconButton('\uE8E8', "R", "矩形");
+                    IconButton ib = new IconButton(Symbol.Rect, "矩形");
                     ib.BackColor = Color.Transparent;
                     panel.Controls.Add(ib);
 
@@ -134,12 +128,12 @@ namespace QuickShot
                     panel.Controls.Add(bp);
 
                     stage = "fillbutton";
-                    FillButton fb = new FillButton(true, "填充", '\uE602', "■");
+                    FillButton fb = new FillButton(true, "填充", Symbol.SolidRect);
                     fb.BackColor = Color.Transparent;
                     panel.Controls.Add(fb);
 
                     stage = "texttoggle";
-                    TextToggleButton tb = new TextToggleButton(false, '\uE634', "B", "粗体");
+                    TextToggleButton tb = new TextToggleButton(false, Symbol.Bold, "粗体");
                     tb.BackColor = Color.Transparent;
                     panel.Controls.Add(tb);
 
@@ -157,7 +151,7 @@ namespace QuickShot
             }
         }
 
-        static string RunGeometryAssertions()
+        internal static string RunGeometryAssertions()
         {
             Rectangle bounds = new Rectangle(-1920, -100, 3840, 1180);
             Rectangle box = new Rectangle(-300, 50, 200, 100);
@@ -165,6 +159,12 @@ namespace QuickShot
             if (CaptureForm.AdjustCrop(box,bounds,16,3000,2000) != new Rectangle(1720,980,200,100)) return "fail:move_right";
             if (CaptureForm.AdjustCrop(box,bounds,5,500,500) != new Rectangle(-104,146,4,4)) return "fail:min_size";
             if (CaptureForm.AdjustCrop(box,bounds,10,1,10) != new Rectangle(-300,50,201,110)) return "fail:resize_corner";
+            foreach (int dpi in new int[]{96,120,144,192}) {
+                Rectangle left=new Rectangle(-1920,-100,1920,1080);
+                Rectangle toolbar=new Rectangle(-30,970,503*dpi/96,84*dpi/96);
+                Rectangle fitted=CaptureForm.ClampToolbar(left,toolbar);
+                if(!left.Contains(fitted)||fitted.Right!=-8||fitted.Bottom!=972)return "fail:toolbar_bounds";
+            }
             Point zero = new Point(0, 0);
 
             if (ArrowGeometry.ConstrainToEightDirections(zero, new Point(20, 8)) != new Point(20, 0)) return "fail:constrain_horizontal";
