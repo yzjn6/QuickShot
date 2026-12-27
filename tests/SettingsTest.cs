@@ -39,7 +39,7 @@ namespace QuickShot
                             {
                                 ui.Show();
                                 ui.Search.Text="保存";
-                                if(ui.Results.Items.Count!=2)return 11;
+                                if(ui.Results.Items.Count!=3)return 11;
                                 ui.Search.Text="箭头";
                                 if(ui.Results.Items.Count!=1 || !ui.Results.Items[0].ToString().Contains("样式"))return 12;
                                 ui.Search.Text="退出";
@@ -64,6 +64,32 @@ namespace QuickShot
                 File.WriteAllText(json,"{");
                 current=UserSettings.Read(folder);
                 if(current.Styles["Text"]!="-1,30,2" || Directory.GetFiles(folder,"*.damaged-*").Length!=2)return 8;
+                using(var page=new SaveSettings(folder))
+                using(var bitmap=new Bitmap(24,24))
+                {
+                    page.Show();
+                    var options=new SaveOptions { PrimaryQuick=true, Format=1,Quality=95,DarkBackground=true,
+                        Quick="样本_{date}_{time}_{ms}",StopOnConflict=true,ForgetDirectory=true,CloseOnSave=true };
+                    page.LoadOptions(options);
+                    page.ApplyTo(folder);
+                    File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
+                    var now=new DateTime(2026,12,27,16,58,59,123);
+                    string path=ImageFiles.QuickSave(bitmap,folder,now);
+                    if(Path.GetFileName(path)!="样本_20261227_165859_123.jpg" || !SaveOptions.Read(folder).PrimaryQuick)return 14;
+                    using(var image=new Bitmap(path))
+                        if(image.GetPixel(5,5).R>8 || image.RawFormat.Guid!=System.Drawing.Imaging.ImageFormat.Jpeg.Guid)return 15;
+                    try { ImageFiles.QuickSave(bitmap,folder,now); return 16; }
+                    catch(IOException) {}
+                    options.Manual="../bad";
+                    page.LoadOptions(options);
+                    try { page.ApplyTo(folder); return 17; }
+                    catch(ArgumentException) {}
+                    page.LoadOptions(new SaveOptions());
+                    page.ApplyTo(folder);
+                    var defaults=SaveOptions.Read(folder);
+                    if(defaults.PrimaryQuick || defaults.CloseOnSave || defaults.ForgetDirectory || defaults.Format!=0)return 18;
+                    Console.WriteLine("T32 primary reset, templates, JPEG background, collision and invalid path ok");
+                }
                 current.Version=42;
                 JsonFile.Write(json,current);
                 string future=File.ReadAllText(json);

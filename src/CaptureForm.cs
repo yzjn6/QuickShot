@@ -1475,7 +1475,9 @@ namespace QuickShot
             }));
             bar.Controls.Add(MakeActionButton(Symbol.Ocr, "文字识别 (Shift+C)\n识别并复制退出 (Ctrl+Shift+C)", delegate { Recognize(false); }));
             if (Pin != null) bar.Controls.Add(MakeActionButton(Symbol.Pin, "贴图 (Ctrl+T)"+(LivePin==null?"":"\n实时贴图 (Ctrl+Shift+T)"), delegate { if(LivePin!=null && (ModifierKeys&Keys.Shift)!=0)StartLivePin(); else PinSelection(); }));
-            bar.Controls.Add(MakeActionButton(Symbol.Save, "保存为… (Ctrl+S)\n快速保存 (Ctrl+Shift+S)", delegate { SaveToFile(); }));
+            bool primaryQuick=SaveOptions.Read(_folder).PrimaryQuick;
+            bar.Controls.Add(MakeActionButton(Symbol.Save, primaryQuick?"快速保存 (Ctrl+Shift+S)\n保存为… (Ctrl+S)":"保存为… (Ctrl+S)\n快速保存 (Ctrl+Shift+S)",
+                delegate { if(SaveOptions.Read(_folder).PrimaryQuick)QuickSave(); else SaveToFile(); }));
             if (_returnPng)
             {
                 IconButton copy = MakeActionButton(Symbol.Copy, "仅复制到剪贴板 (Ctrl+C)", delegate { CopyAndQuit(true); });
@@ -1914,13 +1916,15 @@ namespace QuickShot
             using (var dlg = new SaveFileDialog())
             {
                 dlg.Filter = "PNG 图片|*.png|JPEG 图片|*.jpg;*.jpeg";
-                dlg.FileName = "QuickShot_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                var options=SaveOptions.Read(_folder);
+                dlg.FilterIndex=options.Format+1;
+                dlg.FileName=SaveOptions.Stem(options.Manual,DateTime.Now);
                 dlg.OverwritePrompt = false;
                 dlg.RestoreDirectory = true;
                 string memory = Path.Combine(_folder, "last-save-directory.txt");
                 try
                 {
-                    if (File.Exists(memory)) dlg.InitialDirectory = File.ReadAllText(memory);
+                    if (!options.ForgetDirectory && File.Exists(memory)) dlg.InitialDirectory = File.ReadAllText(memory);
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
@@ -1940,7 +1944,7 @@ namespace QuickShot
                             MessageBoxDefaultButton.Button2) != DialogResult.Yes) continue;
                         using (Bitmap bmp = RenderResult())
                         {
-                            ImageFiles.Save(bmp, dlg.FileName, ext == ".png" ? ImageFormat.Png : ImageFormat.Jpeg, replace);
+                            ImageFiles.Save(bmp, dlg.FileName, ext == ".png" ? ImageFormat.Png : ImageFormat.Jpeg, replace,options);
                             RecordOutput(bmp, "保存为", dlg.FileName);
                         }
                     }
@@ -1952,10 +1956,11 @@ namespace QuickShot
                     try
                     {
                         Directory.CreateDirectory(_folder);
-                        File.WriteAllText(memory, Path.GetDirectoryName(dlg.FileName));
+                        if(!options.ForgetDirectory)File.WriteAllText(memory, Path.GetDirectoryName(dlg.FileName));
                     }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
+                    if(options.CloseOnSave)Quit();
                     return;
                 }
             }
