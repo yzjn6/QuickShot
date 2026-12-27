@@ -66,6 +66,7 @@ namespace QuickShot
             dispatcher.CreateControl();
             menu.Items.Add("截图", null, delegate { dispatcher.BeginInvoke(new Action(Capture)); });
             string folder = factory == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickShot") : Path.Combine(Path.GetTempPath(), name);
+            pins.AttachSources(menu);
             key = new CaptureKey(folder, Capture);
             menu.Items.Add("设置", null, delegate {
                 if (settings == null || settings.IsDisposed) settings = key.Settings();

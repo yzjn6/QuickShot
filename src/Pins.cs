@@ -58,7 +58,7 @@ namespace QuickShot
         }
     }
 
-    internal sealed class PinWorkspace : IDisposable
+    internal sealed partial class PinWorkspace : IDisposable
     {
         readonly List<PinWindow> windows = new List<PinWindow>();
         internal int Count { get { return windows.Count; } }
@@ -69,6 +69,7 @@ namespace QuickShot
             window.FormClosed += delegate { windows.Remove(window); };
             try
             {
+                EnableDrop(window);
                 window.Show();
                 windows.Add(window);
             }

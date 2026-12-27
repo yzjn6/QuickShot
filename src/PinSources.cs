@@ -1,0 +1,95 @@
+﻿using System;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+
+namespace QuickShot
+{
+    internal sealed partial class PinWorkspace
+    {
+        const string Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff";
+
+        internal void AttachSources(ContextMenuStrip menu)
+        {
+            menu.Items.Add("从剪贴板贴图", null, delegate {
+                try { Import(Clipboard.GetDataObject()); }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "无法从剪贴板贴图"); }
+            });
+            menu.Items.Add("打开图片贴图…", null, delegate {
+                using (var dialog = new OpenFileDialog { Filter = Filter, Multiselect = true, RestoreDirectory = true })
+                {
+                    if (dialog.ShowDialog() != DialogResult.OK) return;
+                    try { OpenFiles(dialog.FileNames); }
+                    catch (Exception ex) { MessageBox.Show(ex.Message, "无法打开图片"); }
+                }
+            });
+        }
+
+        void EnableDrop(PinWindow window)
+        {
+            window.AllowDrop = true;
+            window.DragEnter += delegate(object sender, DragEventArgs e) {
+                if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Bitmap))
+                    e.Effect = DragDropEffects.Copy;
+            };
+            window.DragDrop += delegate(object sender, DragEventArgs e) {
+                try { Import(e.Data); }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "无法贴图"); }
+            };
+        }
+
+        internal void Import(IDataObject data)
+        {
+            if (data != null)
+            {
+                var files = data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && OpenFiles(files)) return;
+                var image = data.GetData(DataFormats.Bitmap) as Image;
+                if (image != null)
+                {
+                    Place(new Bitmap(image));
+                    return;
+                }
+            }
+            throw new InvalidDataException("未找到可贴图的图片或本地图片文件。");
+        }
+
+        bool OpenFiles(string[] files)
+        {
+            int opened = 0;
+            foreach (string file in files)
+            {
+                if (string.IsNullOrEmpty(file) || file.Length < 3 || file[1] != ':' || file[2] != '\\') continue;
+                switch (Path.GetExtension(file).ToLowerInvariant())
+                {
+                    case ".jpg": case ".jpeg": case ".bmp": case ".png":
+                    case ".tif": case ".tiff": case ".gif": break;
+                    default: continue;
+                }
+                using (var input = File.OpenRead(file))
+                using (var image = Image.FromStream(input, false, true))
+                {
+                    if ((long)image.Width * image.Height > 64000000)
+                        throw new InvalidDataException("图片超过 6400 万像素，请先缩小图片。");
+                    Place(new Bitmap(image));
+                    opened++;
+                }
+            }
+            return opened != 0;
+        }
+
+        void Place(Bitmap bitmap)
+        {
+            try
+            {
+                Rectangle work = Screen.FromPoint(Cursor.Position).WorkingArea;
+                int offset = windows.Count % 8 * 22;
+                int x = Math.Max(0, (work.Width - bitmap.Width) / 2 + offset);
+                int y = Math.Max(0, (work.Height - bitmap.Height) / 2 + offset);
+                var area = new Rectangle(work.Left + x, work.Top + y, bitmap.Width, bitmap.Height);
+                Add(new PinDocument(bitmap, area, null, null));
+            }
+            catch { bitmap.Dispose(); throw; }
+        }
+    }
+}

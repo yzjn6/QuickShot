@@ -35,6 +35,22 @@ namespace QuickShot
                 if (pin.Bounds != new Rectangle(30,20,400,280)) return 3;
                 pin.Close();
                 if (workspace.Count != 0) return 4;
+                Directory.CreateDirectory(folder);
+                string path = Path.Combine(folder, "source.png");
+                using (var source = new Bitmap(84, 52))
+                {
+                    source.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+                    var data = new DataObject();
+                    data.SetData(DataFormats.FileDrop, new string[] { path });
+                    data.SetData(DataFormats.Bitmap, new Bitmap(42, 26));
+                    workspace.Import(data);
+                    File.Delete(path);
+                    if (((PinWindow)Application.OpenForms[0]).Document.Image.Width != 84) return 5;
+                    workspace.Import(new DataObject(DataFormats.Bitmap, source));
+                }
+                if (workspace.Count != 2 || ((PinWindow)Application.OpenForms[1]).Document.Image.Width != 84) return 6;
+                try { workspace.Import(new DataObject(DataFormats.Text, "https://example.invalid/a.png")); return 7; }
+                catch (InvalidDataException) { }
             }
             Console.WriteLine("pin crop/layers/zoom/lifetime ok");
             return 0;
