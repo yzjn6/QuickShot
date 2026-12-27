@@ -1,4 +1,4 @@
-# QuickShot
+﻿# QuickShot
 
 Windows 截图标注工具。托盘常驻，框选标注，回车复制。当前为开发预览，详见 [已知差距](KNOWN-LIMITATIONS.md)。
 
@@ -204,7 +204,7 @@ build.ps1          编译脚本
 ### 原图拖选文字
 
 矩形框选完成后，鼠标移至文字，拖选后按 Ctrl+C。按 Alt 从文字上拖动选区。带标注时请用 Shift+C 识别合成图。
-Windows 文字识别可先给出结果。运行 install-ocr.ps1（需要 Python 3.11 和网络安装依赖与模型）后，程序默认用本机 RapidOCR / PP-OCRv6 更新中英文结果。拖选过程中不会替换文字。长边超过 3000 像素或组件不可用时使用 Windows OCR。安装后运行 tests/small-text.ps1 可测小字。安装包不内置 Python 和模型。
+Windows 文字识别可先给出结果。运行 install-ocr.ps1（需要 Python 3.11 和网络安装依赖与模型）后，程序默认用本机 RapidOCR / PP-OCRv6 更新中英文结果。拖选过程中不会替换文字。大图按重叠区块识别并合并文字。组件不可用时使用 Windows OCR。安装后运行 tests/small-text.ps1 可测小字。安装包不内置 Python 和模型。
 
 ### 组合动作
 

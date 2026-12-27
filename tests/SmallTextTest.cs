@@ -19,7 +19,22 @@ namespace QuickShot
                 for (int i=0;i<labels.Length;i++) g.DrawString(labels[i],font,Brushes.Black,28,10+28*i);
                 var tags=LocalOcr.Languages();
                 if (tags.Count>0) Measure(bmp,labels,tags[0]);
-                return Measure(bmp,labels,ScreenOcr.Auto)>=9 ? 0 : 1;
+                if (Measure(bmp,labels,ScreenOcr.Auto)<9) return 1;
+                using (var tall=new Bitmap(480,3600))
+                using (var graphics=Graphics.FromImage(tall))
+                using (var large=new Font("Microsoft YaHei UI",24,GraphicsUnit.Pixel))
+                {
+                    graphics.Clear(Color.White);
+                    int[] positions={15,1100,1160,1280,2220,2400,3500};
+                    for (int j=0;j<positions.Length;j++) graphics.DrawString(labels[j],large,Brushes.Black,18,positions[j]);
+                    var detected=ScreenOcr.Read(tall,ScreenOcr.Auto,CancellationToken.None);
+                    foreach(var line in detected) Console.WriteLine(line.Text+" @ "+line.Bounds.Top);
+                    if (detected.Count!=positions.Length) return 3;
+                    for (int j=0;j<positions.Length;j++)
+                        if (detected[j].Text!=labels[j] || Math.Abs(detected[j].Bounds.Top-positions[j])>10 ||
+                            detected[j].Words==null || Math.Abs(detected[j].Words[0].Bounds.Top-positions[j])>12) return 4;
+                }
+                return 0;
             }
         }
         static int Measure(Bitmap bmp,string[] labels,string language)

@@ -162,7 +162,7 @@ namespace QuickShot
                     {
                         try
                         {
-                            if (ScreenOcr.Available && Math.Max(bmp.Width,bmp.Height)<=3000)
+                            if (ScreenOcr.Available)
                             {
                                 try
                                 {

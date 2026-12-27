@@ -67,6 +67,34 @@ namespace QuickShot
             Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){
                 Console.Error.WriteLine(e.Exception); Environment.Exit(91);
             };
+            using (var wide=new Bitmap(2400,160))
+            {
+                int part=0;
+                string a=new string('A',100);
+                string b=new string('B',100);
+                string shared="0123456789ABCDEFGHIJKLMNOP";
+                var rows=OcrTiles.Read(wide,CancellationToken.None,delegate(Bitmap tile,CancellationToken token) {
+                    if(tile.Width!=1328) throw new Exception("tile width");
+                    bool left=part++==0;
+                    return new System.Collections.Generic.List<RecognizedLine>{
+                        new RecognizedLine { Text=left?a+shared:shared+b,Bounds=new Rectangle(left?68:0,40,1260,20) }
+                    };
+                });
+                if (part!=2 || rows.Count!=1 || rows[0].Text!=a+shared+b || rows[0].Bounds.Right!=2332) return 8;
+                using(var source=new CancellationTokenSource())
+                {
+                    try
+                    {
+                        OcrTiles.Read(wide,source.Token,delegate(Bitmap tile,CancellationToken token) {
+                            source.Cancel();
+                            return new System.Collections.Generic.List<RecognizedLine>();
+                        });
+                        return 9;
+                    }
+                    catch(OperationCanceledException) {}
+                }
+                Console.WriteLine("horizontal seam merge and cancellation ok");
+            }
             var pieces=new System.Collections.Generic.List<RecognizedLine> {
                 new RecognizedLine { Text="Exception:",Bounds=new Rectangle(12,10,100,18) },
                 new RecognizedLine { Text="Demo.Load()",Bounds=new Rectangle(82,38,110,18) },

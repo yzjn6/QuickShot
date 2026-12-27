@@ -32,14 +32,14 @@ namespace QuickShot
         internal static List<RecognizedLine> Read(Bitmap image,string language,CancellationToken token)
         {
             if (language!=Auto) return LocalOcr.Read(image,language,token);
-            if (Available && Math.Max(image.Width,image.Height)<=3000)
+            if (Available)
             {
                 lock(gate)
                 {
                     token.ThrowIfCancellationRequested();
                     try
                     {
-                        var lines=ReadModel(image,token);
+                        var lines=OcrTiles.Read(image,token,ReadModel);
                         if (lines.Count!=0) return lines;
                     }
                     catch (Exception ex) { Stop(); Debug.WriteLine(ex.Message); token.ThrowIfCancellationRequested(); }
