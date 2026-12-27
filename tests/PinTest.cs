@@ -7,6 +7,9 @@ namespace QuickShot
 {
     internal sealed partial class CaptureForm
     {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr WindowFromPoint(Point point);
+
         [STAThread]
         static int Main()
         {
@@ -33,6 +36,18 @@ namespace QuickShot
                     || pin.Document.Image.GetPixel(30,30).ToArgb() != Color.Blue.ToArgb()) return 2;
                 pin.ResizeAt(2, new Point(50,40));
                 if (pin.Bounds != new Rectangle(30,20,400,280)) return 3;
+                using (var lower = new Form { StartPosition = FormStartPosition.Manual, Bounds = pin.Bounds,
+                    FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false })
+                {
+                    lower.Show();
+                    pin.BringToFront();
+                    Point point = pin.PointToScreen(new Point(120, 100));
+                    if (WindowFromPoint(point) != pin.Handle) return 11;
+                    pin.PassThrough = true;
+                    if (WindowFromPoint(point) != lower.Handle) return 12;
+                    workspace.DisablePassThrough();
+                    if (WindowFromPoint(point) != pin.Handle) return 13;
+                }
                 pin.Locked = true;
                 pin.Pinned = false;
                 pin.Opacity = 0.65;

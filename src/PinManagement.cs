@@ -47,6 +47,7 @@ namespace QuickShot
 
         internal void AttachManagement(ContextMenuStrip menu)
         {
+            menu.Items.Add("关闭全部贴图穿透", null, delegate { DisablePassThrough(); });
             restore = menu.Items.Add("恢复最近关闭的贴图", null, delegate { Restore(); });
             toggle = menu.Items.Add("隐藏全部贴图", null, delegate { Toggle(); });
             UpdateMenu();
@@ -81,6 +82,11 @@ namespace QuickShot
             Open(item.Document, item);
             closed.RemoveAt(closed.Count - 1);
             UpdateMenu();
+        }
+
+        internal void DisablePassThrough()
+        {
+            foreach (var window in windows) window.PassThrough = false;
         }
 
         internal void Toggle()

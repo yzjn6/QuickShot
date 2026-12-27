@@ -134,6 +134,7 @@ namespace QuickShot
             menu.Items.Add("恢复原尺寸", null, delegate { ResizeAt(1, Point.Empty); });
             menu.Items.Add(top);
             menu.Items.Add(freeze);
+            menu.Items.Add("鼠标穿透（从托盘解除）", null, delegate { PassThrough = true; });
             menu.Items.Add("销毁…", null, delegate {
                 if (MessageBox.Show(this, "销毁后无法从最近关闭中恢复。继续吗？", "销毁贴图",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
@@ -142,6 +143,44 @@ namespace QuickShot
             });
             menu.Items.Add("关闭", null, delegate { Close(); });
             ContextMenuStrip = menu;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint color, byte alpha, uint flags);
+
+        bool passThrough;
+        internal bool PassThrough
+        {
+            get { return passThrough; }
+            set
+            {
+                if (passThrough == value) return;
+                passThrough = value;
+                UpdateStyles();
+                if (value && !SetLayeredWindowAttributes(Handle, 0, (byte)Math.Round(Opacity * 255), 2))
+                {
+                    passThrough = false;
+                    UpdateStyles();
+                    throw new InvalidOperationException("系统无法启用鼠标穿透。");
+                }
+                Invalidate();
+            }
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var parameters = base.CreateParams;
+                if (passThrough) parameters.ExStyle |= 0x80000 | 0x20; // WS_EX_LAYERED | WS_EX_TRANSPARENT
+                return parameters;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x21) { m.Result = new IntPtr(3); return; } // WM_MOUSEACTIVATE / MA_NOACTIVATE
+            base.WndProc(ref m);
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
