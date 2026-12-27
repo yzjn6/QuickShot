@@ -41,3 +41,17 @@ python -m pip install Pillow
 ~~~
 
 也可设置环境变量 QUICKSHOT_FFMPEG 指向已有 FFmpeg 供测试脚本使用。录屏测试会在桌面显示专用色块窗口并采集其 401 × 251 像素区域，运行期间不要遮挡。长截图测试也会采集测试窗口区域。临时测试视频解码后清除。音频测试使用合成噪声与静音，不打开硬件输入。1080p30 为合成视频编码测试，不能证明真实桌面持续达到该帧率。
+
+## 当前用户 MSI、便携 ZIP 和源码 ZIP
+
+建议在 Windows 11 x64、PowerShell 7、.NET Framework 4.8、.NET SDK 8.0.418 环境执行。需要 Python 3、Pillow、简体中文和美式英语 Windows OCR 语言包以及可用的交互式桌面。Git 工作区按跟踪文件清单打包，解压源码 ZIP 后按 source-files.txt 打包。新增源文件应先纳入清单。运行发布脚本前请确认工作区内容就是要发布的版本。
+
+~~~powershell
+python -m pip install Pillow==12.3.0 openpyxl==3.1.5
+./publish.ps1 -Version 0.1.0
+./tests/verify-release.ps1 -Version 0.1.0
+~~~
+
+发布脚本在 _local_ 下获取 WiX Toolset 4.0.6，并以锁定模式还原 .NET 依赖。默认执行全套回归，若没有指定 QUICKSHOT_FFMPEG，将运行带校验的 install-recording.ps1 准备测试编码器。只有已完成回归且仅重新打包时才考虑 -SkipTests。首次还原工具、NuGet 依赖和测试编码器需要访问相应源，程序基础功能无需这些下载。
+
+输出到 release/版本号，含当前用户 MSI、便携 ZIP、源码 ZIP 和 SHA256SUMS.txt。发布前递增三段数字版本，不保证相同版本重复安装能完成升级。验证脚本执行 MSI 管理解包，检查两种应用包的清单、版本、内容与自检，不修改已安装应用。自动化不能替代真实安装、升级、卸载及回退验证。此流程可从同一份源码重建，ZIP 时间戳和 MSI 标识可能变化。
