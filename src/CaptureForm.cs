@@ -1701,14 +1701,21 @@ namespace QuickShot
         void Recognize(bool quick)
         {
             using (var image = RenderResult())
-                if (OcrWindow.ShowResult(this, image, quick) && quick) Quit();
+            {
+                bool recognized;
+                bool copied=OcrWindow.ShowResult(this,image,quick,out recognized);
+                if (recognized && Archive!=null) Archive.Enqueue(image,"OCR",History!=null && History.Sensitive);
+                if (copied && quick) Quit();
+            }
         }
 
+        internal AutoArchive Archive;
         internal HistoryStore History;
         internal Action HistoryFailed;
 
         internal void RecordOutput(Bitmap image, string action, string path)
         {
+            if (Archive!=null) Archive.Enqueue(image,action,History!=null && History.Sensitive);
             if (History == null || !History.CanRecord) return;
             try
             {

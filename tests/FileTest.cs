@@ -38,6 +38,35 @@ namespace QuickShot
                 File.Delete(config);
                 File.Delete(jpg);
                 File.Delete(target);
+                int warnings=0;
+                string root=Path.Combine(folder,"archive");
+                using (var archive=new AutoArchive(folder,message=>warnings++))
+                {
+                    archive.Enqueue(bmp,"复制",false);
+                    if (archive.Options.Enabled) return 6;
+                    archive.Configure(new ArchiveOptions { Enabled=true,Copy=true,DirectoryName=root,Deduplicate=true });
+                    archive.Enqueue(bmp,"复制",true);
+                    archive.Enqueue(bmp,"贴图",false);
+                    archive.Enqueue(bmp,"OCR",false);
+                    archive.Enqueue(bmp,"保存为",false);
+                }
+                if (Directory.GetFiles(root).Length!=0) return 7;
+                using (var archive=new AutoArchive(folder,message=>warnings++))
+                {
+                    archive.Enqueue(bmp,"复制",false);
+                    archive.Enqueue(bmp,"复制",false);
+                }
+                var files=Directory.GetFiles(root,"*.png");
+                if (files.Length!=1 || warnings!=0) return 8;
+                File.WriteAllText(files[0],"user modified");
+                var personal=Path.Combine(root,"user.png");
+                File.WriteAllText(personal,"keep");
+                using (var archive=new AutoArchive(folder,message=>warnings++)) archive.Enqueue(bmp,"复制",false);
+                if (File.ReadAllText(files[0])!="user modified" || File.ReadAllText(personal)!="keep" || warnings!=0) return 9;
+                foreach (var file in Directory.GetFiles(root)) File.Delete(file);
+                Directory.Delete(root);
+                File.Delete(Path.Combine(folder,"auto-save.json"));
+                Console.WriteLine("T18 copy only, privacy, opt-out, deduplication, modified and unrelated file retention ok");
             }
             Directory.Delete(folder);
             Console.WriteLine("file output ok");

@@ -20,6 +20,7 @@ namespace QuickShot
         readonly Func<CaptureForm> create;
         readonly CaptureKey key;
         readonly HistoryStore history;
+        readonly AutoArchive archive;
         HistoryWindow historyWindow;
         Form settings;
         bool includePins;
@@ -70,6 +71,12 @@ namespace QuickShot
             menu.Items.Add("截图", null, delegate { dispatcher.BeginInvoke(new Action(Capture)); });
             string folder = factory == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuickShot") : Path.Combine(Path.GetTempPath(), name);
             history = new HistoryStore(folder);
+            archive = new AutoArchive(folder,delegate(string message) {
+                if (!stopping) dispatcher.BeginInvoke(new Action(delegate {
+                    if (!stopping) tray.ShowBalloonTip(3000,"自动保存",message,ToolTipIcon.Warning);
+                }));
+            });
+            menu.Items.Add("截图自动保存…",null,delegate { archive.Settings(); });
             AttachRegions();
             RecordingDraft.Attach(menu,folder,delegate { return active==null || !active.Recording; });
             menu.Items.Add("历史记录", null, delegate {
@@ -192,6 +199,7 @@ namespace QuickShot
                 active = create();
                 active.Pin = pins.Add;
                 active.History = history;
+                active.Archive = archive;
                 active.HistoryFailed = delegate { tray.ShowBalloonTip(3000, "截图操作已完成", "无法写入历史记录。", ToolTipIcon.Warning); };
                 active.FormClosed += delegate {
                     active = null;
@@ -220,6 +228,7 @@ namespace QuickShot
                 if (settings != null) settings.Dispose();
                 key.Dispose();
                 if (active != null) active.Close();
+                archive.Dispose();
                 pins.Dispose();
                 tray.Visible = false;
                 tray.Dispose();

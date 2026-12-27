@@ -74,8 +74,18 @@ namespace QuickShot
 
         internal static bool ShowResult(Form owner, Bitmap image, bool quick)
         {
+            bool recognized;
+            return ShowResult(owner,image,quick,out recognized);
+        }
+
+        internal static bool ShowResult(Form owner, Bitmap image, bool quick,out bool recognized)
+        {
             using (var window = new OcrWindow(image,quick))
-                return window.ShowDialog(owner) == DialogResult.OK;
+            {
+                bool copied=window.ShowDialog(owner)==DialogResult.OK;
+                recognized=window.lines.Count>0;
+                return copied;
+            }
         }
 
         async void Start()
