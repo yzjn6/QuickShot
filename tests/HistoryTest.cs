@@ -1,8 +1,20 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.IO;
 namespace QuickShot
 {
+    internal sealed partial class CaptureForm
+    {
+        internal void ShiftArrowAndSave()
+        {
+            EnterDragMode();
+            SelectShape(_shapes[0]);
+            var msg=new System.Windows.Forms.Message();
+            ProcessCmdKey(ref msg,System.Windows.Forms.Keys.Shift|System.Windows.Forms.Keys.Right);
+            QuickSave();
+        }
+    }
+
     static class HistoryTest
     {
         [STAThread]
@@ -38,6 +50,35 @@ namespace QuickShot
                 }
                 using (var loaded = store.Load(first.Id))
                     if (loaded.Layers.Count != 0 || loaded.Original != null) return 2;
+                store.Configure(new HistoryOptions { Count=10, Editable=true });
+                File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
+                var start=new Point(10,10);
+                var area=new Rectangle(0,0,160,90);
+                using (var arrowDoc=new PinDocument(new Bitmap(160,90),area,new Bitmap(160,90),
+                    new ShapeBase[] { new ShapeArrow { Start=start,End=new Point(120,55),ArrowSize=16,Color=Color.Red } }))
+                    store.Record(arrowDoc,"复制",null,CaptureRegion.Create(screen));
+                var parent=store.Entries().Find(e=>e.Action=="复制");
+                using (var source=store.Load(parent.Id))
+                using (var editor=CaptureForm.EditDocument(source,new Rectangle(0,0,640,400),delegate(PinDocument next){next.Dispose();},folder))
+                {
+                    editor.History=store;
+                    editor.HistoryParent=parent;
+                    editor.ShiftArrowAndSave();
+                }
+                var revision=new HistoryStore(folder).Entries().Find(e=>e.ParentId==parent.Id);
+                if (revision==null || revision.Number!=2 || revision.Family!=parent.Id ||
+                    revision.Region.Resolve()!=screen || !File.Exists(revision.ExportPath)) return 12;
+                using (var old=store.Load(parent.Id))
+                using (var changed=store.Load(revision.Id))
+                {
+                    var before=(ShapeArrow)old.Layers[0];
+                    var after=(ShapeArrow)changed.Layers[0];
+                    if (before.Start!=start || after.Start.X-changed.Area.X!=20 || after.Id!=before.Id) return 13;
+                }
+                store.Delete(new[]{parent.Id});
+                using (var changed=store.Load(revision.Id)) if (changed.Layers.Count!=1) return 14;
+                File.Delete(revision.ExportPath);
+                Console.WriteLine("arrow edit, version link, original coordinates, export and independent child ok");
                 store.Configure(new HistoryOptions { Count=1, Editable=true });
                 string exported = Path.Combine(folder, "export.png");
                 doc.Image.Save(exported, System.Drawing.Imaging.ImageFormat.Png);

@@ -66,6 +66,11 @@ namespace QuickShot
         [DataMember] internal int X, Y, Width, Height;
         [DataMember] internal bool Editable;
         [DataMember] internal string Tags = "";
+        [DataMember] internal Guid ParentId, RootId;
+        [DataMember] internal int Revision;
+        internal Guid Family { get { return RootId==Guid.Empty ? Id : RootId; } }
+        internal int Number { get { return Math.Max(1,Revision); } }
+        internal string VersionLabel { get { return "第 "+Number+" 版 · "+Id.ToString("N").Substring(0,8); } }
         internal string Label { get { return Created.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") + "   " +
             Width + " × " + Height + "   " + Action + (Editable ? " · 可编辑" : " · 平面图"); } }
     }
@@ -139,7 +144,7 @@ namespace QuickShot
             return null;
         }
 
-        internal void Record(PinDocument document, string action, string path, CaptureRegion region = null)
+        internal void Record(PinDocument document, string action, string path, CaptureRegion region = null, HistoryEntry parent = null)
         {
             if (!CanRecord) return;
             if (!Directory.Exists(root))
@@ -154,6 +159,14 @@ namespace QuickShot
             var area = document.Area;
             var entry = new HistoryEntry { Region=region, Action=action, ExportPath=path, X=area.X, Y=area.Y, Width=area.Width,
                 Height=area.Height, Editable=Options.Editable && document.Original != null };
+            entry.RootId=parent==null ? entry.Id : parent.Family;
+            entry.Revision=parent==null ? 1 : checked(parent.Number+1);
+            if (parent!=null)
+            {
+                entry.ParentId=parent.Id;
+                entry.Region=parent.Region;
+                entry.Tags=parent.Tags;
+            }
             try
             {
                 ProjectFile.Write(FileFor(entry.Id, ".qsp"), document, entry.Editable);

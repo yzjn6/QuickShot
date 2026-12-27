@@ -27,7 +27,8 @@ namespace QuickShot
             MinimumSize = new Size(580,360);
             list.Columns.Add("预览",128);
             list.Columns.Add("时间 / 尺寸 / 操作",390);
-            list.Columns.Add("文件",300);
+            list.Columns.Add("版本",168);
+            list.Columns.Add("文件",240);
             list.SmallImageList = thumbs;
             list.DoubleClick += delegate { Run(Edit); };
             list.Scrolled = LoadPreviews;
@@ -52,6 +53,7 @@ namespace QuickShot
                 using (var doc = store.Load(item.Id)) OcrWindow.ShowResult(this, doc.Image, false);
             });
             ButtonFor("编辑", Edit);
+            ButtonFor("上一版", SelectParent);
             if (recapture != null) ButtonFor("重截", delegate(HistoryEntry item) {
                 if (item.Region == null) throw new InvalidOperationException("这条记录没有屏幕区域。");
                 Hide();
@@ -93,15 +95,29 @@ namespace QuickShot
         void Edit(HistoryEntry item)
         {
             using (var doc = store.Load(item.Id))
-            using (var editor = CaptureForm.EditDocument(doc, Screen.FromControl(this).Bounds, delegate(PinDocument next) {
-                try
-                {
-                    if (store.CanRecord) store.Record(next, "编辑", null);
-                    pins.Add(next);
-                }
-                catch { next.Dispose(); throw; }
-            }, null))
+            using (var editor = CaptureForm.EditDocument(doc, Screen.FromControl(this).Bounds, pins.Add, null))
+            {
+                editor.History=store;
+                editor.HistoryParent=item;
+                editor.HistoryFailed=delegate { MessageBox.Show(editor,"操作已完成，但新版本写入历史失败。"); };
                 editor.ShowDialog(this);
+            }
+        }
+
+        void SelectParent(HistoryEntry item)
+        {
+            if (item.ParentId==Guid.Empty) throw new InvalidOperationException("这是原始版本。");
+            search.Clear();
+            foreach (ListViewItem row in list.Items)
+            {
+                if (((HistoryEntry)row.Tag).Id!=item.ParentId) continue;
+                list.SelectedItems.Clear();
+                row.Selected=row.Focused=true;
+                row.EnsureVisible();
+                list.Focus();
+                return;
+            }
+            throw new InvalidOperationException("上一版已被清理，当前版本仍可单独使用。");
         }
 
         void Reload()
@@ -121,8 +137,8 @@ namespace QuickShot
                 foreach (var item in items)
                 {
                     string name = string.IsNullOrEmpty(item.ExportPath) ? "" : Path.GetFileName(item.ExportPath);
-                    if ((item.Label + " " + name + " " + item.Tags).IndexOf(search.Text.Trim(), StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    list.Items.Add(new ListViewItem(new[] { "", item.Label, name }) { Tag=item });
+                    if ((item.Label + " " + name + " " + item.Tags + " " + item.VersionLabel + " " + item.Family.ToString("N")).IndexOf(search.Text.Trim(), StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    list.Items.Add(new ListViewItem(new[] { "", item.Label, item.VersionLabel, name }) { Tag=item });
                 }
             }
             finally { list.EndUpdate(); }

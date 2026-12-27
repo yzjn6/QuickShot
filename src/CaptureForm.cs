@@ -1992,6 +1992,7 @@ namespace QuickShot
 
         internal AutoArchive Archive;
         internal HistoryStore History;
+        internal HistoryEntry HistoryParent;
         internal Action HistoryFailed;
 
         internal void RecordOutput(Bitmap image, string action, string path)
@@ -2005,7 +2006,8 @@ namespace QuickShot
                 bool editable = History.Options.Editable && _shapes.Count > 0 && _textBox == null;
                 using (var snapshot = new PinDocument((Bitmap)image.Clone(), _sel,
                     editable ? ApplyMask(_screen.Clone(crop, _screen.PixelFormat)) : null, editable ? _shapes : null))
-                    History.Record(snapshot, action, path, CaptureRegion.Create(_sel));
+                    History.Record(snapshot, HistoryParent==null ? action : "编辑 · "+action, path,
+                        HistoryParent==null ? CaptureRegion.Create(_sel) : null, HistoryParent);
             }
             catch { if (HistoryFailed != null) HistoryFailed(); }
         }
