@@ -165,6 +165,15 @@ namespace QuickShot
                 }
                 Check(System.IO.File.ReadAllText(keep)=="original" && System.IO.Directory.GetFiles(folder).Length==1,"cancel safety");
                 System.IO.File.Delete(keep);
+                using(var stop=new System.Threading.CancellationTokenSource())
+                {
+                    try { buffer.SaveParts(folder,stop.Token,delegate(int n){stop.Cancel();}); throw new Exception("missing split cancel"); }
+                    catch(OperationCanceledException) {}
+                }
+                var partial=System.IO.Directory.GetFiles(folder);
+                Check(partial.Length==1,"one completed segment retained");
+                using(var file=new Bitmap(partial[0]))Check(file.Height==8000,"cancel leaves valid segment");
+                System.IO.File.Delete(partial[0]);
                 int parts=buffer.SaveParts(folder);
                 int row=0;
                 var files=System.IO.Directory.GetFiles(folder,"*.png");

@@ -185,14 +185,22 @@ namespace QuickShot
             g.DrawImage(frame,new Rectangle(0,a-offset,frame.Width,b-a),0,from+a-y,frame.Width,b-a,GraphicsUnit.Pixel);
         }
 
-        internal int SaveParts(string directory)
+        internal int SaveParts(string directory,System.Threading.CancellationToken token=default(System.Threading.CancellationToken),
+            Action<int> progress=null)
         {
             int step=Math.Min(8000,16000000/current.Width);
             string prefix="QuickShot_"+DateTime.Now.ToString("yyyyMMdd_HHmmss")+"_"+Guid.NewGuid().ToString("N").Substring(0,6);
             int number=0;
             for (int y=0; y<length; y+=step)
+            {
+                token.ThrowIfCancellationRequested();
                 using (var part=Render(y,Math.Min(step,length-y)))
+                {
+                    token.ThrowIfCancellationRequested();
                     ImageFiles.Save(part,Path.Combine(directory,prefix+"_"+(++number).ToString("D4")+".png"),ImageFormat.Png,false);
+                }
+                if(progress!=null)progress(number);
+            }
             return number;
         }
 

@@ -83,6 +83,7 @@ namespace QuickShot
 
         internal ScrollWindow(ScrollTarget target, bool horizontal, Bitmap initial, Action<Bitmap> completed)
         {
+            ReaderStyle.Window(this);
             this.target=target;
             this.completed=completed;
             Text=horizontal ? "长截图 · 向右滚动" : "长截图 · 向下滚动";
@@ -151,6 +152,11 @@ namespace QuickShot
         Button ButtonFor(string label,Action action)
         {
             var button=new Button { Text=label, Width=72,Height=32 };
+            button.FlatStyle=FlatStyle.Flat;
+            button.FlatAppearance.BorderSize=0;
+            button.BackColor=label=="完成"?Theme.Primary:Theme.HoverBg;
+            button.ForeColor=label=="完成"?Color.White:Theme.Icon;
+            button.Cursor=Cursors.Hand;
             button.Click+=delegate {
                 if (busy) { timer.Stop(); pending=action; return; }
                 try { action(); }
@@ -241,44 +247,48 @@ namespace QuickShot
             Close();
         }
 
-        async void SaveLong()
+        void SaveLong()
         {
             using(var dialog=new SaveFileDialog { Filter="PNG|*.png",FileName="QuickShot_Long.png",RestoreDirectory=true })
-            {
-                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                string path=dialog.FileName;
-                bool replace=System.IO.File.Exists(path);
-                busy=true;
-                actions.Enabled=false;
-                var job=saving=new CancellationTokenSource();
-                Status("正在写入 PNG · Esc 取消");
-                try
-                {
-                    IProgress<int> progress=new Progress<int>(delegate(int percent) {
-                        if(saving==job && !closing)Status("正在写入 "+percent+"% · Esc 取消");
-                    });
-                    await Task.Run(delegate { buffer.SavePng(path,replace,job.Token,progress.Report); });
-                    Status("已保存 "+System.IO.Path.GetFileName(path));
-                }
-                catch(OperationCanceledException) { Status("已取消保存，可重试"); }
-                catch(Exception ex) { Status(ex.Message); }
-                finally
-                {
-                    saving=null;
-                    job.Dispose();
-                    busy=false;
-                    actions.Enabled=true;
-                    if(closing)Close();
-                }
-            }
+                if(dialog.ShowDialog(this)==DialogResult.OK)Export(dialog.FileName,false);
         }
 
         void SaveParts()
         {
             Pause(true,"已暂停");
-            using (var picker=new FolderBrowserDialog { Description="选择分段 PNG 输出目录" })
-                if (picker.ShowDialog(this)==DialogResult.OK)
-                    Status("已保存 "+buffer.SaveParts(picker.SelectedPath)+" 张 PNG");
+            using(var picker=new FolderBrowserDialog { Description="选择分段 PNG 输出目录" })
+                if(picker.ShowDialog(this)==DialogResult.OK)Export(picker.SelectedPath,true);
+        }
+
+        async void Export(string path,bool split)
+        {
+            bool replace=!split && System.IO.File.Exists(path);
+            busy=true;
+            actions.Enabled=false;
+            var job=saving=new CancellationTokenSource();
+            Status("正在写入 PNG · Esc 取消");
+            int count=0;
+            try
+            {
+                IProgress<int> progress=new Progress<int>(delegate(int n) {
+                    if(saving==job && !closing)Status((split?"已保存 "+n+" 张":"正在写入 "+n+"%")+" · Esc 取消");
+                });
+                await Task.Run(delegate {
+                    if(split)buffer.SaveParts(path,job.Token,delegate(int n) { count=n; progress.Report(n); });
+                    else buffer.SavePng(path,replace,job.Token,progress.Report);
+                });
+                Status("已保存 "+(split?count+" 张 PNG":System.IO.Path.GetFileName(path)));
+            }
+            catch(OperationCanceledException) { Status(count>0?"已取消，保留 "+count+" 张 PNG":"已取消保存，可重试"); }
+            catch(Exception ex) { Status((count>0?"已保存 "+count+" 张，":"")+ex.Message); }
+            finally
+            {
+                saving=null;
+                job.Dispose();
+                busy=false;
+                actions.Enabled=true;
+                if(closing)Close();
+            }
         }
 
         protected override void Dispose(bool disposing)
