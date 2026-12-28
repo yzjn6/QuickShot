@@ -20,11 +20,11 @@ for kind, name in (("Det", "PP-OCRv6_det_small"), ("Rec", "PP-OCRv6_rec_small"),
 engine = rapidocr.RapidOCR(params=params)
 
 
-def emit(kind, text, points, scale):
+def emit(kind, text, points, scale, confidence):
     xy = np.asarray(points) / scale
     x, y = np.floor(xy.min(axis=0)).astype(int)
     right, bottom = np.ceil(xy.max(axis=0)).astype(int)
-    print(kind, x, y, right, bottom, base64.b64encode(text.encode()).decode())
+    print(kind, x, y, right, bottom, base64.b64encode(text.encode()).decode(), round(float(confidence) * 1000))
 
 
 def recognize(data):
@@ -37,11 +37,11 @@ def recognize(data):
     for i, text in enumerate(result.txts or ()):
         if not text.strip() or result.scores[i] < .60:
             continue
-        emit("L", text, result.boxes[i], scale)
+        emit("L", text, result.boxes[i], scale, result.scores[i])
         if result.word_results:
-            for word, _, points in result.word_results[i]:
+            for word, confidence, points in result.word_results[i]:
                 if word:
-                    emit("W", word, points, scale)
+                    emit("W", word, points, scale, confidence)
 
 
 if "--check" in sys.argv:

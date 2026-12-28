@@ -65,6 +65,28 @@ namespace QuickShot
             }
         }
 
+        internal static bool CheckReview(Bitmap sample)
+        {
+            using (var view=new OcrWindow(sample,false))
+            {
+                var row=new RecognizedLine { Text="甲乙丙丁", Bounds=new Rectangle(0,0,80,20),
+                    Words=new System.Collections.Generic.List<RecognizedLine>() };
+                for(int i=0;i<4;i++) row.Words.Add(new RecognizedLine { Text=row.Text.Substring(i,1),
+                    Bounds=new Rectangle(i*20,0,20,20), Confidence=i%2==0 ? .99 : .51 });
+                view.displayed=TextLayout.Rows(new System.Collections.Generic.List<RecognizedLine>{row});
+                view.output.Text=row.Text;
+                view.FindCandidates();
+                if (view.uncertain.Count!=2) return false;
+                view.NextCandidate();
+                if (view.output.SelectedText!="乙") return false;
+                view.output.SelectedText="corrected";
+                view.NextCandidate();
+                if (view.output.SelectedText!="丁" || view.uncertain.Count!=1) return false;
+                view.output.SelectedText="";
+                return view.uncertain.Count==0 && view.output.Text=="甲corrected丙";
+            }
+        }
+
         internal bool VerifyPreview()
         {
             if (!synchronized || displayed.Count<2) return false;
@@ -144,6 +166,8 @@ namespace QuickShot
                     g.DrawString("QuickShot 2026",font,Brushes.Black,30,2825);
                     g.DrawString("文件保存",font,Brushes.Black,30,3150);
                 }
+                if (!OcrWindow.CheckReview(image))return 11;
+                Console.WriteLine("uncertain word navigation and shifted correction offsets ok");
                 if (!OcrWindow.CheckShared(image,false) || !OcrWindow.CheckShared(image,true)) return 10;
                 Console.WriteLine("shared pending result, independent cancellation ok");
                 if (!CaptureForm.CheckInline(image)) return 6;

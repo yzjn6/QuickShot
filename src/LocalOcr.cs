@@ -14,6 +14,7 @@ namespace QuickShot
     internal sealed class RecognizedLine
     {
         internal string Text;
+        internal double? Confidence;
         internal Rectangle Bounds;
         internal List<RecognizedLine> Words;
     }

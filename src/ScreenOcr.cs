@@ -82,8 +82,9 @@ namespace QuickShot
                     if (line==null) throw new EndOfStreamException();
                     if (line==".") break;
                     var f=line.Split(' ');
-                    if (f.Length!=6) throw new InvalidDataException();
+                    if (f.Length!=6 && f.Length!=7) throw new InvalidDataException();
                     var item=new RecognizedLine {
+                        Confidence=f.Length==7 ? (double?)(int.Parse(f[6])/1000.0) : null,
                         Text=Encoding.UTF8.GetString(Convert.FromBase64String(f[5])),
                         Bounds=Rectangle.Intersect(new Rectangle(Point.Empty,image.Size),
                             Rectangle.FromLTRB(int.Parse(f[1]),int.Parse(f[2]),int.Parse(f[3]),int.Parse(f[4])))

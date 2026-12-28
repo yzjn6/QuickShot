@@ -66,7 +66,7 @@ namespace QuickShot
             preview.MouseMove+=PreviewMove;
             preview.MouseUp+=PreviewUp;
             preview.MouseCaptureChanged+=delegate { if (!preview.Capture) anchor=-1; };
-            output.TextChanged+=delegate { synchronized=false; };
+            output.TextChanged+=TextEdited;
             actions.Controls.Add(language);
             run = Add("识别", delegate { if (cancel != null) cancel.Cancel(); else Start(); });
             var copy=Add("复制全部", delegate { Copy(output.SelectionLength>0 ? output.SelectedText : output.Text); });
@@ -75,6 +75,9 @@ namespace QuickShot
                 copy.Text=output.SelectionLength>0?"复制选中":"复制全部";
                 preview.Invalidate();
             };
+            review=Add("核对",NextCandidate);
+            review.ForeColor=Theme.Blue;
+            review.Visible=false;
             Add("保存 TXT", Save);
             Add("公式",delegate {
                 if(cancel!=null) { status.Text="请等待识别完成或先停止当前任务。"; return; }
@@ -184,7 +187,8 @@ namespace QuickShot
                 selectionMap=new ImageText(lines);
                 synchronized=output.Text==string.Join("\n",displayed.ConvertAll(line=>line.Text));
                 preview.Invalidate();
-                status.Text = lines.Count == 0 ? "没有识别到文字，可更换语言后重试。" : lines.Count + " 行";
+                FindCandidates();
+                status.Text = lines.Count == 0 ? "没有识别到文字，可更换语言后重试。" : displayed.FindAll(row=>!row.Bounds.IsEmpty).Count + " 行"+(uncertain.Count>0?" · 可逐个核对低置信度文字":"");
                 if (quick && lines.Count > 0) { Copy(output.Text); copied=true; }
             }
             catch (OperationCanceledException) { status.Text="已取消"; }
@@ -210,7 +214,7 @@ namespace QuickShot
 
         void Highlight(object sender, PaintEventArgs e)
         {
-            if (output.SelectionLength==0) return;
+            if (output.SelectionLength==0 || HighlightCandidate(e.Graphics)) return;
             if (synchronized && selectionMap!=null)
             {
                 selectionMap.HighlightOffsets(e.Graphics,output.SelectionStart,output.SelectionLength,Box);
