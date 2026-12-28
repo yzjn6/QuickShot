@@ -9,7 +9,7 @@ namespace QuickShot
         readonly Timer timer = new Timer { Interval = 1000 };
         readonly Label text = new Label { Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleCenter };
         int left;
-        bool completed;
+        internal event Action Elapsed;
 
         internal DelayWindow(int seconds)
         {
@@ -32,8 +32,9 @@ namespace QuickShot
                 if (--left == 0)
                 {
                     timer.Stop();
-                    completed = true;
-                    Close();
+                    Hide();
+                    try { if(Elapsed!=null)Elapsed(); }
+                    finally { Close(); }
                 }
                 else text.Text = left + " 秒后截图";
             };
@@ -41,7 +42,6 @@ namespace QuickShot
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
-        internal bool Completed { get { return completed; } }
         protected override void Dispose(bool disposing)
         {
             if (disposing) timer.Dispose();
@@ -85,10 +85,15 @@ namespace QuickShot
             if (seconds == 0) { dispatcher.BeginInvoke(new Action(Capture)); return; }
             var window = countdown = new DelayWindow(seconds);
             cancelDelay.Visible = true;
+            window.Elapsed+=delegate {
+                countdown=null;
+                cancelDelay.Visible=false;
+                if(!stopping)Capture();
+            };
             window.FormClosed += delegate {
+                if(countdown!=window)return;
                 countdown = null;
                 cancelDelay.Visible = false;
-                if (window.Completed && !stopping) dispatcher.BeginInvoke(new Action(Capture));
             };
             window.Show();
         }

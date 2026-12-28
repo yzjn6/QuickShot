@@ -9,9 +9,22 @@ namespace QuickShot
 {
     static class HostTest
     {
+        static bool PixelMatches(Control control, Color color)
+        {
+            if(!control.Visible)return false;
+            Point point=control.PointToScreen(new Point(control.Width/2,control.Height/2));
+            using(var pixel=new Bitmap(1,1))
+            using(var g=Graphics.FromImage(pixel))
+            {
+                g.CopyFromScreen(point,Point.Empty,pixel.Size);
+                return pixel.GetPixel(0,0).ToArgb()==color.ToArgb();
+            }
+        }
+
         [STAThread]
         static int Main()
         {
+            Native.SetProcessDpiAwarenessContext(-4);
             var failure = new IOException("private-ocr-result", new Exception("private-file-name"));
             failure.Data["source"] = "private-content";
             string summary = Program.ErrorSummary(failure);
@@ -41,9 +54,15 @@ namespace QuickShot
             }
             int created = 0;
             CaptureForm current = null;
+            bool capturedMenu=false;
+            using(var backdrop=new Form { FormBorderStyle=FormBorderStyle.None, TopMost=true,
+                StartPosition=FormStartPosition.Manual, ShowInTaskbar=false, BackColor=Color.MediumPurple })
+            using(var popup=new ContextMenuStrip { ShowImageMargin=false, AutoClose=true })
             using (var identity = WindowsIdentity.GetCurrent())
             using (var host = new QuickShotContext(name, identity.User, delegate {
                 created++;
+                if(created==3)
+                    capturedMenu=PixelMatches(popup,Color.LimeGreen) && PixelMatches(backdrop,Color.MediumPurple);
                 return current = new CaptureForm(new Bitmap(320, 180), new Rectangle(0,0,320,180), false, folder);
             }))
             using (var timer = new Timer { Interval = 300 })
@@ -85,9 +104,22 @@ namespace QuickShot
                                 break;
                             case 10:
                                 if (created != 2) throw new Exception("cancelled delay fired");
+                                var area=Screen.FromPoint(Cursor.Position).WorkingArea;
+                                backdrop.Bounds=new Rectangle(area.Right-280,area.Top,280,140);
+                                backdrop.Show();
                                 host.Schedule(1);
                                 break;
+                            case 11:
+                                popup.Items.Add("Delayed menu").Paint+=delegate(object sender,PaintEventArgs args) {
+                                    args.Graphics.FillRectangle(Brushes.LimeGreen,args.ClipRectangle);
+                                };
+                                popup.Show(backdrop,new Point(-190,30));
+                                break;
                             case 15:
+                                if(!capturedMenu)throw new Exception("late popup missing or timer visible");
+                                Console.WriteLine("T29 delayed popup and unobstructed countdown region ok");
+                                popup.Close();
+                                backdrop.Hide();
                                 if (created != 3 || !current.Visible) throw new Exception("delayed capture missing");
                                 current.Close();
                                 if(!host.Floating.Visible)throw new Exception("floating button not restored");
