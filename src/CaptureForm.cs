@@ -265,7 +265,7 @@ namespace QuickShot
                 case ToolKind.Ellipse:
                     return new ShapeEllipse { Start = pt, End = pt, Color = _color, StrokeWidth = _strokeWidth, Filled = _filled };
                 case ToolKind.Arrow:
-                    return new ShapeArrow { Start = pt, End = pt, Color = _color, ArrowSize = _arrowSize, Filled = _filled };
+                    return new ShapeArrow { Start = pt, End = pt, Color = _color, ArrowSize = _arrowSize, Filled = _filled,Mode=arrowMode };
                 case ToolKind.Magnify:
                     return new ShapeMagnify { Start=pt,End=pt,Color=_color,StrokeWidth=_strokeWidth,Factor=magnification,
                         IncludeLayers=lensLayers,Connector=connectLens };
@@ -1768,8 +1768,18 @@ namespace QuickShot
                         break;
 
                     case ToolKind.Arrow:
-                        AddFillToggle(bar, "实心箭头 / 开口箭头", Symbol.SolidArrow);
-                        AddSlider(bar, 60f, 8f, _arrowSize, delegate (float v) { _arrowSize = (int)Math.Round(v); });
+                        var styles=new ComboBox { Width=(int)(100*IconFont.ToolbarScale),
+                            DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,AccessibleName="箭头样式" };
+                        styles.Items.AddRange(new object[]{"实心箭头","开口箭头","双头箭头","直线","尺寸线"});
+                        styles.SelectedIndex=arrowMode==ArrowMode.Single?(_filled?0:1):(int)arrowMode+1;
+                        styles.SelectionChangeCommitted+=delegate {
+                            _filled=styles.SelectedIndex!=1;
+                            arrowMode=(ArrowMode)Math.Max(0,styles.SelectedIndex-1);
+                            ApplyStyleChange();
+                            Focus();
+                        };
+                        bar.Controls.Add(styles);
+                        AddSlider(bar, 60f, 3f, _arrowSize, delegate (float v) { _arrowSize = (int)Math.Round(v); });
                         break;
 
                     case ToolKind.Number:

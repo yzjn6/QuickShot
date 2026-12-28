@@ -128,6 +128,7 @@ namespace QuickShot
 
         static readonly ToolKind[] Tools={ToolKind.Drag,ToolKind.Rect,ToolKind.Ellipse,ToolKind.Arrow,
             ToolKind.Number,ToolKind.Line,ToolKind.Text,ToolKind.Mosaic,ToolKind.Eraser,ToolKind.Highlight,ToolKind.Spotlight,ToolKind.Magnify};
+        ArrowMode arrowMode;
         int magnification=2;
         bool connectLens=true, lensLayers=true;
         readonly Dictionary<ToolKind,string> _settings=new Dictionary<ToolKind,string>();
@@ -165,6 +166,7 @@ namespace QuickShot
         {
             _color=Palette[0]; _filled=_tool==ToolKind.Arrow||_tool==ToolKind.Number;
             _bold=_italic=_semiTransparent=_rectMode=false; _objectErase=false; _eraseWidth=18;
+            arrowMode=ArrowMode.Single;
             _numberRadius=16; _strokeWidth=_brushWidth=3; _arrowSize=18; _fontSize=26; _mosaicBrush=32;
             magnification=2; connectLens=lensLayers=true;
             if (_tool==ToolKind.Highlight) { _brushWidth=20; _color=Color.FromArgb(255,218,0); }
@@ -177,7 +179,8 @@ namespace QuickShot
             if(_tool==ToolKind.Arrow && argb==Color.FromArgb(207,19,34).ToArgb())_color=Palette[0];
             if(_tool==ToolKind.Number)_numberRadius=Math.Max(6,Math.Min(96,w));
             _strokeWidth=Math.Max(1,Math.Min(16,w)); _brushWidth=Math.Max(1,Math.Min(60,w));
-            _arrowSize=Math.Max(8,Math.Min(60,w)); _fontSize=Math.Max(16,Math.Min(66,w));
+            if(_tool==ToolKind.Arrow)arrowMode=(ArrowMode)((flags>>8)&3);
+            _arrowSize=Math.Max(3,Math.Min(60,w)); _fontSize=Math.Max(16,Math.Min(66,w));
             _mosaicBrush=Math.Max(26,Math.Min(86,w));
             if (_tool==ToolKind.Magnify) { magnification=Math.Max(2,Math.Min(8,(flags>>8)&15)); connectLens=(flags&64)!=0; lensLayers=(flags&128)!=0; }
             _filled=(flags&1)!=0; _bold=(flags&2)!=0; _italic=(flags&4)!=0;
@@ -211,7 +214,7 @@ namespace QuickShot
             if(lens!=null){ magnification=lens.Factor; connectLens=lens.Connector; lensLayers=lens.IncludeLayers; }
             if(r!=null){_strokeWidth=r.StrokeWidth;_filled=r.Filled;}
             if(e!=null){_strokeWidth=e.StrokeWidth;_filled=e.Filled;}
-            if(a!=null){_arrowSize=a.ArrowSize;_filled=a.Filled;}
+            if(a!=null){_arrowSize=a.ArrowSize;_filled=a.Filled;arrowMode=a.Mode;}
             if(n!=null){_filled=n.Filled;_numberRadius=n.Radius;}
             if(s is ShapeHighlight)_brushWidth=((ShapeHighlight)s).BrushWidth;
             if(l!=null){_brushWidth=l.BrushWidth;_semiTransparent=l.SemiTransparent;}
@@ -224,6 +227,7 @@ namespace QuickShot
         void RememberTool()
         {
             int flags=(_filled?1:0)|(_bold?2:0)|(_italic?4:0)|(_semiTransparent?8:0)|(_rectMode?16:0)|(_objectErase?32:0);
+            if (_tool==ToolKind.Arrow) flags|=(int)arrowMode<<8;
             if (_tool==ToolKind.Magnify) flags|=(magnification<<8)|(connectLens?64:0)|(lensLayers?128:0);
             _settings[_tool]=_color.ToArgb()+","+WidthValue()+","+flags;
             _dirty.Add(_tool);
@@ -243,7 +247,7 @@ namespace QuickShot
             if(lens!=null){ lens.Factor=magnification; lens.Connector=connectLens; lens.IncludeLayers=lensLayers; }
             if(r!=null){r.StrokeWidth=_strokeWidth;r.Filled=_filled;}
             if(e!=null){e.StrokeWidth=_strokeWidth;e.Filled=_filled;}
-            if(a!=null){a.ArrowSize=_arrowSize;a.Filled=_filled;}
+            if(a!=null){a.ArrowSize=_arrowSize;a.Filled=_filled;a.Mode=arrowMode;}
             if(n!=null)n.Filled=_filled;
             if(s is ShapeHighlight)((ShapeHighlight)s).BrushWidth=_brushWidth;
             if(l!=null){l.BrushWidth=_brushWidth;l.SemiTransparent=_semiTransparent;}

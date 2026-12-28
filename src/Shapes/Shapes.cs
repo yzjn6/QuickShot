@@ -115,10 +115,18 @@ namespace QuickShot
         }
     }
 
+    internal enum ArrowMode { Single, Double, Line, Dimension }
+
     internal sealed class ShapeArrow : ShapeBase
     {
         internal Point Start, End;
         internal int ArrowSize = 18;
+        internal ArrowMode Mode;
+
+        internal string Measurement
+        {
+            get { return Math.Round(Dist(Start,End),1).ToString("0.#")+" px"; }
+        }
         internal bool Filled = true;
 
         internal int Endpoint(Point point,float scale)
@@ -156,10 +164,29 @@ namespace QuickShot
 
             // Work in shaft coordinates. Only shrink the head on very short arrows.
             float length=(float)len;
-            float head=Math.Min(size,length*.62f);
+            float head=Math.Min(size,length*(Mode==ArrowMode.Double?.39f:.62f));
             float neck=length-head;
-            float half=head/6f;
-            if(Filled){
+            float half=Math.Max(.5f,head/6f);
+            if(Mode==ArrowMode.Line || Mode==ArrowMode.Dimension)
+            {
+                half=Math.Max(.5f,size/6f);
+                path.AddRectangle(new RectangleF(0,-half,length,2*half));
+                if(Mode==ArrowMode.Dimension)
+                {
+                    float tick=Math.Max(4*scale,size*.55f);
+                    path.AddRectangle(new RectangleF(-half,-tick,2*half,2*tick));
+                    path.AddRectangle(new RectangleF(length-half,-tick,2*half,2*tick));
+                }
+            }
+            else if(Mode==ArrowMode.Double)
+            {
+                path.AddPolygon(new[]{
+                    new PointF(0,0),new PointF(head,-head/2),new PointF(head,-half),
+                    new PointF(neck,-half),new PointF(neck,-head/2),new PointF(length,0),
+                    new PointF(neck,head/2),new PointF(neck,half),new PointF(head,half),new PointF(head,head/2)
+                });
+            }
+            else if(Filled){
                 path.AddPolygon(new[]{
                     new PointF(0,-half),new PointF(neck,-half),new PointF(neck,-head/2),
                     new PointF(length,0),new PointF(neck,head/2),new PointF(neck,half),new PointF(0,half)
@@ -186,6 +213,25 @@ namespace QuickShot
             {
                 if (path.PointCount == 0) return;
                 using (SolidBrush b = new SolidBrush(Color)) g.FillPath(b, path);
+                if(Mode==ArrowMode.Dimension)
+                {
+                    using(var font=new Font("Microsoft YaHei UI",14*ctx.Scale,FontStyle.Bold,GraphicsUnit.Pixel))
+                    {
+                        var label=Measurement;
+                        var measure=g.MeasureString(label,font);
+                        float x=(Start.X+End.X-measure.Width)/2f;
+                        float y=(Start.Y+End.Y-measure.Height)/2f;
+                        if(Math.Abs(Start.X-End.X)<measure.Width+16*ctx.Scale)x=Math.Max(Start.X,End.X)+8*ctx.Scale;
+                        var box=new RectangleF(x-3,y-1,measure.Width+6,measure.Height+2);
+                        if(!ctx.Selection.IsEmpty)
+                        {
+                            box.X=Math.Max(ctx.Selection.Left,Math.Min(box.X,ctx.Selection.Right-box.Width));
+                            box.Y=Math.Max(ctx.Selection.Top,Math.Min(box.Y,ctx.Selection.Bottom-box.Height));
+                        }
+                        g.FillRectangle(Brushes.White,box);
+                        g.DrawString(label,font,Brushes.Black,box,IconFont.Center);
+                    }
+                }
             }
         }
 
@@ -193,6 +239,7 @@ namespace QuickShot
         {
             Rectangle r = NormRect(Start, End);
             r.Inflate(ArrowSize, ArrowSize);
+            if(Mode==ArrowMode.Dimension)r.Inflate((int)(150*IconFont.Scale),(int)(24*IconFont.Scale));
             return r;
         }
 

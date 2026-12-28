@@ -23,7 +23,10 @@ namespace QuickShot
                 line,
                 new ShapeHighlight { BrushWidth=20, Color=Color.Yellow },
                 new ShapeSpotlight { Start=a,End=b },
-                new ShapeMagnify { Start=a,End=b,Source=b,Factor=5,IncludeLayers=false }
+                new ShapeMagnify { Start=a,End=b,Source=b,Factor=5,IncludeLayers=false },
+                new ShapeArrow { Start=a,End=b,Mode=ArrowMode.Double },
+                new ShapeArrow { Start=b,End=a,Mode=ArrowMode.Line },
+                new ShapeArrow { Start=a,End=b,Mode=ArrowMode.Dimension }
             };
             try
             {
@@ -40,6 +43,8 @@ namespace QuickShot
                         if (((ShapeNumber)loaded.Layers[3]).Target != a || ((ShapeText)loaded.Layers[4]).Text != "中文\n第二行"
                             || !((ShapeText)loaded.Layers[4]).Italic || ((ShapeLine)loaded.Layers[7]).Points[1] != b
                             || ((ShapeMosaic)loaded.Layers[5]).RectEnd != b) return 3;
+                        for(int i=11;i<=13;i++)
+                            if((int)((ShapeArrow)loaded.Layers[i]).Mode!=i-10)return 8;
                         var lens=(ShapeMagnify)loaded.Layers[10];
                         if (lens.Source!=b || lens.Factor!=5 || lens.IncludeLayers) return 7;
                         if (loaded.Original.GetPixel(10,15).ToArgb()!=Color.Blue.ToArgb()) return 4;

@@ -64,9 +64,32 @@ namespace QuickShot
                     _shapes.Clear();
                 }
                 IconFont.Scale=1;
+                using(var sample=new Bitmap(420,270))
+                using(var g=Graphics.FromImage(sample))
+                {
+                    g.Clear(Color.White);
+                    g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    var ctx=new PaintContext { Scale=1 };
+                    for(int i=0;i<5;i++)
+                    {
+                        var item=new ShapeArrow { Start=new Point(40,26+i*52),End=new Point(375,26+i*52),
+                            ArrowSize=21,Color=Color.FromArgb(218,49,65),Filled=i!=1,Mode=(ArrowMode)Math.Max(0,i-1) };
+                        item.Paint(g,ctx);
+                        Require(item.HitTest(new Point(120,item.Start.Y)),"shaft missing "+i);
+                        if(i==4)Require(item.Measurement=="335 px","pixel dimension");
+                    }
+                    sample.Save("_local_/arrow-modes.png");
+                }
                 var thin=new ShapeArrow { Start=new Point(20,180),End=new Point(240,180),ArrowSize=3 };
                 _shapes.Add(thin);
                 Require(!thin.HitTest(new Point(120,183)) && HitTest(new Point(120,183))==thin,"strict and interactive hits");
+                SelectShape(thin);
+                arrowMode=ArrowMode.Dimension;
+                ApplyStyleChange();
+                Undo();
+                Require(((ShapeArrow)_shapes[0]).Mode==ArrowMode.Single,"style undo");
+                Redo();
+                Require(((ShapeArrow)_shapes[0]).Mode==ArrowMode.Dimension,"style redo");
             }
             finally { IconFont.Scale=old; }
             Close();

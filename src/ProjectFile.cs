@@ -149,7 +149,12 @@ namespace QuickShot
             }
             else if (r != null) { w.Write(r is ShapeSpotlight ? 10 : 1); PointTo(w,r.Start); PointTo(w,r.End); w.Write(r.StrokeWidth); w.Write(r.Filled); }
             else if (e != null) { w.Write(2); PointTo(w,e.Start); PointTo(w,e.End); w.Write(e.StrokeWidth); w.Write(e.Filled); }
-            else if (a != null) { w.Write(3); PointTo(w,a.Start); PointTo(w,a.End); w.Write(a.ArrowSize); w.Write(a.Filled); }
+            else if (a != null)
+            {
+                w.Write(a.Mode==ArrowMode.Single?3:12);
+                PointTo(w,a.Start); PointTo(w,a.End); w.Write(a.ArrowSize); w.Write(a.Filled);
+                if(a.Mode!=ArrowMode.Single)w.Write((int)a.Mode);
+            }
             else if (n != null)
             {
                 w.Write(4); PointTo(w,n.Center); w.Write(n.Radius); w.Write(n.Value); w.Write(n.Filled);
@@ -192,6 +197,8 @@ namespace QuickShot
                 case 10: shape = new ShapeSpotlight { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 1: shape = new ShapeRect { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 2: shape = new ShapeEllipse { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
+                case 12: shape=new ShapeArrow { Start=ReadPoint(r),End=ReadPoint(r),ArrowSize=Limit(r.ReadInt32(),1,4096),
+                    Filled=r.ReadBoolean(),Mode=(ArrowMode)Limit(r.ReadInt32(),1,3) }; break;
                 case 3: shape = new ShapeArrow { Start=ReadPoint(r), End=ReadPoint(r), ArrowSize=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 4:
                     var n = new ShapeNumber { Center=ReadPoint(r), Radius=Positive(r), Value=r.ReadInt32(), Filled=r.ReadBoolean() };
