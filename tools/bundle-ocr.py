@@ -1,4 +1,4 @@
-﻿"""Bundle a clean Windows CPython 3.11 runtime and the locked local text recognizer."""
+"""Bundle a clean Windows CPython 3.11 runtime and the locked local text recognizer."""
 import argparse
 import hashlib
 import importlib.metadata
@@ -55,7 +55,9 @@ def main():
         out = root / "tools/ocr/runtime/Scripts"
         runtime(out, args.dependencies)
         for name in ("QuickShot.exe", "README.md", "LICENSE", "COPYING", "DEPENDENCIES.md",
-                     "install-recording.ps1", "KNOWN-LIMITATIONS.md", "tools/text-ocr.py", "tools/ocr-requirements.txt"):
+                     "install-recording.ps1", "install-formula.ps1", "tools/formula.py",
+                     "tools/formula-requirements.txt", "CHANGELOG.md", "KNOWN-LIMITATIONS.md",
+                     "tools/text-ocr.py", "tools/ocr-requirements.txt"):
             shutil.copy2(name, root / name)
         shutil.copytree("third-party", root / "third-party")
         (root / "QuickShot.portable").touch()
