@@ -97,6 +97,33 @@ namespace QuickShot
             return image;
         }
 
+        static void Inspect(ScrollBuffer buffer,bool sideways)
+        {
+            using(var viewer=new ScrollInspector(buffer))
+            {
+                viewer.Show();
+                viewer.Jump(sideways?34000:0,sideways?0:34000);
+                Check((sideways?viewer.VisibleArea.X:viewer.VisibleArea.Y)==34000,"large scrollbar");
+                viewer.Close();
+            }
+            var box=sideways?new Rectangle(32750,4,85,36):new Rectangle(4,32750,36,85);
+            using(var patch=buffer.View(box))
+            {
+                using(var g=Graphics.FromImage(patch))g.Clear(Color.Magenta);
+                buffer.Edit(box,patch);
+            }
+            Check(!buffer.Undo(),"cannot undo assembly under edit");
+            using(var check=buffer.View(box))
+                Check(check.GetPixel(0,0)==Color.FromArgb(255,0,255) &&
+                    check.GetPixel(box.Width-1,box.Height-1)==Color.FromArgb(255,0,255),"edit edges");
+            buffer.UndoEdit();
+            using(var check=buffer.View(box))Check(check.GetPixel(0,0)==Marker(32750),"restore source");
+            buffer.RedoEdit();
+            buffer.SavePng("_local_/edited-"+sideways+".png",true,System.Threading.CancellationToken.None,null);
+            buffer.UndoEdit();
+            Console.WriteLine("viewport beyond 32767, patch across export boundary, undo, redo "+sideways);
+        }
+
         static void LongRun()
         {
             using(var initial=Numbered(0))
@@ -110,6 +137,7 @@ namespace QuickShot
                             frame.RotateFlip(RotateFlipType.Rotate90FlipX);
                             Check(longRow.Append(frame,i).Shift==787,"long horizontal shift");
                         }
+                    Inspect(longRow,true);
                     longRow.SavePng("_local_/long-horizontal.png",true,System.Threading.CancellationToken.None,null);
                 }
             }
@@ -126,6 +154,7 @@ namespace QuickShot
                 Check(!buffer.CanFlatten && buffer.Size.Height==1200+step*count,"long limit");
                 string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"QuickShot.Long."+Guid.NewGuid().ToString("N"));
                 System.IO.Directory.CreateDirectory(folder);
+                Inspect(buffer,false);
                 buffer.SavePng("_local_/long-vertical.png",true,System.Threading.CancellationToken.None,null);
                 string keep=System.IO.Path.Combine(folder,"keep.png");
                 System.IO.File.WriteAllText(keep,"original");
@@ -214,7 +243,13 @@ namespace QuickShot
             Native.SetProcessDpiAwarenessContext(-4);
             Auto();
             Live();
-            LongRun();
+            try { LongRun(); }
+            catch(Exception ex)
+            {
+                Console.Error.WriteLine(ex.GetType().Name+" "+ex.Message);
+                Console.Error.WriteLine(ex.StackTrace);
+                Environment.Exit(21);
+            }
             foreach (bool horizontal in new[] { false,true })
             using (var a=Page(0,41))
             using (var b=Page(93,41))

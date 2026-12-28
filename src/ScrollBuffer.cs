@@ -70,6 +70,7 @@ namespace QuickShot
                         return new ScrollMatch { Status=ScrollStatus.Limit };
                     var strip=new Strip { Match=match, Time=time, Start=start, Length=end-start, Frame=stream,
                         Preview=Thumbnail(current,start,end-start) };
+                    ClearRedo();
                     strips.Add(strip);
                     used+=stream.Capacity;
                     stream=null;
@@ -88,7 +89,7 @@ namespace QuickShot
 
         internal bool Undo()
         {
-            if (Count==0) return false;
+            if (Count==0 || EditCount!=0) return false;
             var last=strips[Count-1];
             last.Frame.Position=0;
             using (var frame=new Bitmap(last.Frame))
@@ -101,6 +102,7 @@ namespace QuickShot
             start=last.Start;
             length-=last.Match.Shift;
             used-=last.Frame.Capacity;
+            ClearRedo();
             strips.RemoveAt(Count-1);
             last.Dispose();
             return true;
@@ -133,6 +135,7 @@ namespace QuickShot
                 g.DrawImage(current,new Rectangle(0,offset,image.Width,image.Height-offset),0,start,current.Width,current.Height-start,GraphicsUnit.Pixel);
             }
             if (horizontal) image.RotateFlip(RotateFlipType.Rotate90FlipX);
+            ApplyEdits(image,0,true);
             return image;
         }
 
@@ -169,6 +172,7 @@ namespace QuickShot
                     Draw(g,current,start,current.Height-start,y,offset,amount);
                 }
                 if (horizontal) image.RotateFlip(RotateFlipType.Rotate90FlipX);
+                ApplyEdits(image,offset,false);
                 return image;
             }
             catch { image.Dispose(); throw; }
@@ -196,6 +200,9 @@ namespace QuickShot
         {
             foreach (var strip in strips) strip.Dispose();
             strips.Clear();
+            ClearRedo();
+            foreach(var patch in patches)patch.Pixels.Dispose();
+            patches.Clear();
             current.Dispose();
         }
     }

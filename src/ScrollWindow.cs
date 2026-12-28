@@ -106,8 +106,16 @@ namespace QuickShot
             ButtonFor("分段保存",SaveParts);
             ButtonFor("取消",Close);
             AttachAuto(horizontal);
+            preview.Cursor=Cursors.Hand;
+            preview.Click+=delegate {
+                if(busy || closing)return;
+                Pause(true,"已暂停");
+                using(var inspect=new ScrollInspector(buffer))inspect.ShowDialog(this);
+                RefreshPreview();
+                Status(buffer.EditCount==0?"已暂停":"已标注，可保存或点预览撤销标注");
+            };
             timer.Tick+=delegate { Sample(); };
-            Shown+=delegate { RefreshPreview(); Pause(false,"请在原窗口缓慢滚动"); };
+            Shown+=delegate { RefreshPreview(); Pause(false,"滚动原窗口 · 点预览查看和标注"); };
             KeyDown+=delegate(object sender,KeyEventArgs e) {
                 if (e.KeyCode==Keys.Escape)
                 {
@@ -172,7 +180,8 @@ namespace QuickShot
             var old=preview.Image;
             preview.Image=buffer.Preview();
             if (old!=null) old.Dispose();
-            undo.Enabled=buffer.Count>0;
+            undo.Enabled=buffer.Count>0 && buffer.EditCount==0;
+            pause.Enabled=autoButton.Enabled=buffer.EditCount==0;
             finish.Text=buffer.CanFlatten?"完成":"存长图";
         }
 
