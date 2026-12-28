@@ -23,3 +23,10 @@ else:
     assert set(map(str,tab.merged_cells.ranges)) == {"A1:B1", "C2:C3"}
     book.close()
     print("openpyxl readback ok")
+    book = openpyxl.load_workbook(sys.argv[1]+".multi.xlsx")
+    assert book.sheetnames == ["表格 1","表格 2"]
+    assert book.worksheets[0]["A1"].value == "甲"
+    assert book.worksheets[1]["A1"].value == "乙"
+    assert book.worksheets[1]["C2"].value == "0012"
+    book.close()
+    print("independent sheet edits and column split readback ok")

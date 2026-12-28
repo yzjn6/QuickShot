@@ -79,6 +79,32 @@ namespace QuickShot
                     if(editor.Grid.RowCount!=2 || (string)editor.Grid[1,1].Value!="007")return 11;
                     Console.WriteLine("row and column correction retained edited content");
                 }
+                using(var g=Graphics.FromImage(image))
+                {
+                    g.Clear(Color.White);
+                    foreach(int left in new[]{20,400})
+                        for(int n=0;n<3;n++)
+                        {
+                            g.DrawLine(Pens.Black,left+n*140,30,left+n*140,250);
+                            g.DrawLine(Pens.Black,left,30+n*110,left+280,30+n*110);
+                        }
+                }
+                var grids=TableLayout.Grids(image,new List<RecognizedLine>{Word("一",40,65),Word("二",445,65)});
+                if(grids.Count!=2)return 13;
+                using(var editor=new TableWindow(image,grids))
+                {
+                    editor.Show();
+                    editor.Grid[0,0].Value="甲";
+                    editor.Sheet.SelectedIndex=1;
+                    if((string)editor.Grid[0,0].Value!="二")return 14;
+                    editor.Grid[0,0].Value="乙";
+                    editor.Grid.CurrentCell=editor.Grid[0,0];
+                    editor.ChangeAxis(true,true);
+                    editor.Grid[2,1].Value="0012";
+                    editor.Sheet.SelectedIndex=0;
+                    if((string)editor.Grid[0,0].Value!="甲" || editor.Grid.ColumnCount!=2)return 15;
+                    using(var stream=System.IO.File.Create(args[0]+".multi.xlsx"))editor.Xlsx(stream);
+                }
                 Console.WriteLine("local OCR, horizontal and vertical merges, borderless reading order ok");
             }
             return 0;

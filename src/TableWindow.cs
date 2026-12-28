@@ -19,9 +19,36 @@ namespace QuickShot
         readonly Label status=new Label { Dock=DockStyle.Bottom,Height=26,TextAlign=ContentAlignment.MiddleLeft };
         TableLayout table;
 
-        internal TableWindow(Bitmap image,TableLayout layout)
+        readonly List<TableLayout> sheets;
+        internal readonly ComboBox Sheet=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,
+            FlatStyle=FlatStyle.Flat,Width=110,AccessibleName="选择表格" };
+        int active;
+
+        internal TableWindow(Bitmap image,TableLayout layout) : this(image,new List<TableLayout>{layout}) {}
+
+        internal TableWindow(Bitmap image,List<TableLayout> layouts)
         {
-            table=layout;
+            sheets=layouts;
+            table=layouts[0];
+            ReaderStyle.Window(this);
+            Grid.BackgroundColor=Theme.Bg;
+            Grid.BorderStyle=BorderStyle.None;
+            if(sheets.Count>1)
+            {
+                for(int i=1;i<=sheets.Count;i++)Sheet.Items.Add("表格 "+i);
+                Sheet.SelectedIndex=0;
+                Sheet.SelectedIndexChanged+=delegate {
+                    if(Sheet.SelectedIndex==active)return;
+                    if(!Grid.EndEdit()) { Sheet.SelectedIndex=active; return; }
+                    Store();
+                    Grid.CurrentCell=null;
+                    active=Sheet.SelectedIndex;
+                    table=sheets[active];
+                    Populate();
+                    RefreshSpans();
+                };
+                actions.Controls.Add(Sheet);
+            }
             Text="QuickShot · 表格校正";
             Size=new Size(1080,650);
             MinimumSize=new Size(600,360);
@@ -44,9 +71,17 @@ namespace QuickShot
             Button("拆列",delegate { ChangeAxis(true,true); });
             Button("并入上行",delegate { ChangeAxis(false,false); });
             Button("并入左列",delegate { ChangeAxis(true,false); });
-            Button("导出 XLSX",delegate { Save("Excel 工作簿|*.xlsx",Xlsx); });
-            Button("导出 CSV",delegate { Save("CSV 文件|*.csv",Csv); });
+            Button(sheets.Count>1?"全部导出 XLSX":"导出 XLSX",delegate { Save("Excel 工作簿|*.xlsx",Xlsx); });
+            Button(sheets.Count>1?"当前表 CSV":"导出 CSV",delegate { Save("CSV 文件|*.csv",Csv); });
             RefreshSpans();
+        }
+
+        void Store()
+        {
+            for(int r=0;r<table.Rows;r++)
+                for(int c=0;c<table.Columns;c++)
+                    table.Values[r,c]=Convert.ToString(Grid[c,r].Value);
+            sheets[active]=table;
         }
 
         void Populate()
@@ -68,6 +103,7 @@ namespace QuickShot
         void Button(string label,Action click)
         {
             var b=new Button { Text=label,AutoSize=true };
+            ReaderStyle.Action(b,label.Contains("XLSX"));
             b.Click+=delegate {
                 try { if(Grid.EndEdit())click(); }
                 catch(Exception ex) { status.Text=ex.Message; }

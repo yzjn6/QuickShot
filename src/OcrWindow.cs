@@ -93,7 +93,9 @@ namespace QuickShot
             });
             Add("表格",delegate {
                 if(cancel!=null) { status.Text="请等待识别完成。"; return; }
-                using(var editor=new TableWindow(image,TableLayout.Read(image,lines)))editor.ShowDialog(this);
+                var grids=TableLayout.Grids(image,lines);
+                if(grids.Count==0)grids.Add(TableLayout.Read(image,lines));
+                using(var editor=new TableWindow(image,grids))editor.ShowDialog(this);
             });
             actions.Controls.Add(search);
             Add("查找", FindNext);
