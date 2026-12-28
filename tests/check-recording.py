@@ -1,4 +1,4 @@
-import pathlib, subprocess, sys, tempfile
+﻿import pathlib, subprocess, sys, tempfile
 tool, test = sys.argv[1:]
 for mode in ("preview", "quick"):
   with tempfile.TemporaryDirectory(prefix="QuickShot_Live_") as folder:
@@ -9,6 +9,14 @@ for mode in ("preview", "quick"):
     frames=subprocess.check_output([tool,"-v","error","-i",str(path),"-pix_fmt","rgb24","-f","rawvideo","-"],timeout=10)
     stride=402*252*3
     assert len(frames)%stride==0 and len(frames)>=60*stride, len(frames)
+    gold=0
+    for frame in range(len(frames)//stride):
+        row=frame*stride+3*(100*402+70)
+        pixels=frames[row:row+183]
+        if any(r>185 and g>145 and b<95 for r,g,b in zip(pixels[::3],pixels[1::3],pixels[2::3])):
+            gold+=1
+    assert gold>=2 if mode=="preview" else gold==0, (mode,gold)
+    print(mode,"gold click frames",gold)
     for idx, expected in [(1,(100,149,237)),(-2,(46,139,87))]:
         pos=idx*stride+3*(120*402+200)
         sample=frames[pos:pos+3]

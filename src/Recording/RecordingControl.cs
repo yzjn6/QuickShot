@@ -56,6 +56,8 @@ namespace QuickShot
         readonly Timer timer=new Timer { Interval=200 };
         readonly Label status=new Label { Dock=DockStyle.Top,Height=26,Padding=new Padding(6,5,0,0) };
         readonly ComboBox fps=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,Width=80 };
+        internal readonly CheckBox Clicks=new CheckBox { Text="点击光圈",AutoSize=true };
+        internal ClickPulse Pulse { get; private set; }
         readonly CheckBox pointer=new CheckBox { Text="鼠标",Width=64,Checked=true };
         readonly CheckBox mic=new CheckBox { Text="麦克风",Width=86 };
         readonly CheckBox system=new CheckBox { Text="系统声音",Width=110 };
@@ -81,7 +83,7 @@ namespace QuickShot
             StartPosition=FormStartPosition.Manual;
             TopMost=true;
             ShowInTaskbar=false;
-            ClientSize=new Size(364,106);
+            ClientSize=new Size(414,106);
             Location=ScrollWindow.FindSpace(area,Size);
             border.Bounds=Rectangle.Inflate(area,2,2);
             var ring=new Region(border.ClientRectangle);
@@ -90,7 +92,8 @@ namespace QuickShot
             var row=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=42,Padding=new Padding(4) };
             fps.Items.AddRange(new object[]{"15 fps","30 fps"});
             fps.SelectedIndex=1;
-            row.Controls.AddRange(new Control[]{fps,pointer,start,stop});
+            row.Controls.AddRange(new Control[]{fps,pointer,start,stop,Clicks});
+            Clicks.CheckedChanged+=delegate { UpdatePulse(); };
             var audio=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=32,Padding=new Padding(4,0,4,0) };
             audio.Controls.AddRange(new Control[]{mic,system,direct});
             direct.Checked=quick;
@@ -157,12 +160,24 @@ namespace QuickShot
             };
         }
 
+        void UpdatePulse()
+        {
+            if (!Clicks.Checked || session==null || !session.Running || busy)
+            {
+                if (Pulse!=null) Pulse.End();
+                return;
+            }
+            if (Pulse==null) Pulse=new ClickPulse(area);
+            Pulse.Begin();
+        }
+
         void Resume()
         {
             try
             {
                 if (Bounds.IntersectsWith(area)) throw new InvalidOperationException("请将录制控制条移出选区。");
                 session.Start();
+                UpdatePulse();
                 status.ForeColor=Color.Firebrick;
                 status.Text="● 正在启动录制…";
                 start.Text="暂停";
@@ -237,6 +252,7 @@ namespace QuickShot
         {
             if (busy || done) return;
             busy=true;
+            UpdatePulse();
             timer.Stop();
             start.Enabled=stop.Enabled=false;
             status.Text="正在写入片段…";
@@ -292,6 +308,7 @@ namespace QuickShot
                 SystemEvents.PowerModeChanged-=PowerChanged;
                 SystemEvents.DisplaySettingsChanged-=LayoutChanged;
                 timer.Dispose();
+                if (Pulse!=null) Pulse.Dispose();
                 border.Dispose();
                 if (session!=null) session.Dispose();
             }

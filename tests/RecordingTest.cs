@@ -45,7 +45,7 @@ namespace QuickShot
             using (var timer=new Timer { Interval=150 })
             {
                 int stage=0,ticks=0;
-                bool requested=false;
+                bool requested=false,pulsed=false;
                 var row=controls.Controls[0];
                 var start=(Button)row.Controls[2];
                 var stop=(Button)row.Controls[3];
@@ -53,6 +53,8 @@ namespace QuickShot
                 for(int i=0;i<controls.Controls[1].Controls.Count;i++)
                     if (((CheckBox)controls.Controls[1].Controls[i]).Checked!=(quick && i==2)) Environment.Exit(3);
                 controls.History=quick ? new HistoryStore(folder) : null;
+                if (controls.Clicks.Checked) Environment.Exit(7);
+                if (!quick) controls.Clicks.Checked=true;
                 source.Show();
                 source.Refresh();
                 controls.Shown+=delegate {
@@ -67,12 +69,25 @@ namespace QuickShot
                 timer.Tick+=delegate {
                     if (stage<3) CheckFixture(source,area);
                     if (++ticks>170) { Console.Error.WriteLine("timeout "+stage+" "+text.Text); Environment.Exit(1); }
+                    if (!quick && stage==0 && !pulsed && controls.Pulse!=null && text.Text.Contains("00:00:00"))
+                    {
+                        var marker=new Point(area.Left+100,area.Top+100);
+                        controls.Pulse.Sample(marker,MouseButtons.None);
+                        controls.Pulse.Sample(new Point(area.Left-1,area.Top),MouseButtons.Left);
+                        if (controls.Pulse.Visible) Environment.Exit(8);
+                        controls.Pulse.Sample(marker,MouseButtons.None);
+                        controls.Pulse.Sample(marker,MouseButtons.Left);
+                        if (!controls.Pulse.Visible || !area.Contains(controls.Pulse.Bounds) ||
+                            WindowFromPoint(marker)!=source.Handle) Environment.Exit(9);
+                        pulsed=true;
+                    }
                     if (stage==0 && text.Text.Contains("00:00:01"))
                     {
                         start.PerformClick(); stage++;
                     }
                     else if (stage==1 && start.Enabled && start.Text=="继续")
                     {
+                        if (!quick && (!pulsed || controls.Pulse.Visible)) Environment.Exit(10);
                         source.BackColor=Color.SeaGreen;
                         source.Refresh();
                         start.PerformClick();
@@ -109,7 +124,7 @@ namespace QuickShot
                     Console.WriteLine("direct MP4 without preview, history and cleanup ok");
                     return;
                 }
-                if (stage!=4) Environment.Exit(2);
+                if (stage!=4 || controls.Pulse==null || !controls.Pulse.IsDisposed) Environment.Exit(2);
                 Console.WriteLine("desktop recording: countdown, pause, resume, stop, preview, save ok");
             }
         }
