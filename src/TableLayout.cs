@@ -182,7 +182,7 @@ namespace QuickShot
             queue.Enqueue(at);
         }
 
-        internal static List<TableLayout> Grids(Bitmap image,List<RecognizedLine> lines)
+        internal static List<TableLayout> Grids(Bitmap image,List<RecognizedLine> lines,List<Rectangle> pictures=null)
         {
             var result=new List<TableLayout>();
             var ink=Ink(image);
@@ -197,7 +197,20 @@ namespace QuickShot
                     Buffer.BlockCopy(ink,(box.Top+i)*image.Width+box.Left,crop,i*box.Width,box.Width);
                 var x=Lines(crop,box.Width,box.Height,true);
                 var y=Lines(crop,box.Width,box.Height,false);
-                if(x.Count<3 || y.Count<3)continue;
+                if(x.Count<3 || y.Count<3)
+                {
+                    // Only isolated, fairly dense content on light paper. Avoid text and full-page backgrounds.
+                    if(pictures!=null && pictures.Count<32 && box.Width>=64 && box.Height>=48 &&
+                       crop.Length<=4000000 && crop.Length<ink.Length*.8 &&
+                       !lines.Exists(line=>line.Bounds.IntersectsWith(box)) &&
+                       !pictures.Exists(other=>other.IntersectsWith(box)))
+                    {
+                        int dark=0;
+                        foreach(byte pixel in crop)dark+=pixel;
+                        if(dark>crop.Length*.45)pictures.Add(box);
+                    }
+                    continue;
+                }
                 var grid=new TableLayout(x.ConvertAll(v=>v+box.X),y.ConvertAll(v=>v+box.Y)) { Ruled=true };
                 grid.DetectMerges(ink,image.Width);
                 grid.Fill(Words(lines.FindAll(line=>line.Bounds.IntersectsWith(box))));

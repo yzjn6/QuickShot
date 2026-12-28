@@ -89,7 +89,8 @@ namespace QuickShot
             });
             Add("文档",delegate {
                 if(cancel!=null) { status.Text="请等待识别完成。"; return; }
-                using(var editor=new DocumentWindow(image,DocumentMarkdown.Read(image,lines)))editor.ShowDialog(this);
+                var pictures=new DocumentPictures();
+                using(var editor=new DocumentWindow(image,DocumentMarkdown.Read(image,lines,pictures),pictures))editor.ShowDialog(this);
             });
             Add("表格",delegate {
                 if(cancel!=null) { status.Text="请等待识别完成。"; return; }

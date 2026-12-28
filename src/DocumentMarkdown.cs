@@ -87,11 +87,12 @@ namespace QuickShot
             return ordered;
         }
 
-        internal static string Read(Bitmap image,List<RecognizedLine> source)
+        internal static string Read(Bitmap image,List<RecognizedLine> source,DocumentPictures pictures=null)
         {
             var lines=new List<RecognizedLine>(source);
             var blocks=new Dictionary<RecognizedLine,string>();
-            foreach(var table in TableLayout.Grids(image,source))
+            var figures=pictures==null ? null : new List<Rectangle>();
+            foreach(var table in TableLayout.Grids(image,source,figures))
             {
                 var area=table.Bounds(new Rectangle(0,0,table.Columns,table.Rows));
                 lines.RemoveAll(line=>area.Contains(line.Bounds.Left+line.Bounds.Width/2,line.Bounds.Top+line.Bounds.Height/2));
@@ -99,6 +100,15 @@ namespace QuickShot
                 blocks.Add(block,Table(table));
                 lines.Add(block);
             }
+            if(figures!=null)
+                foreach(var figure in figures)
+                {
+                    if(lines.Exists(line=>line.Bounds.IntersectsWith(figure)))continue;
+                    var block=new RecognizedLine { Bounds=figure };
+                    try { blocks.Add(block,pictures.Add(image,figure)); }
+                    catch(System.IO.InvalidDataException) { pictures.Limited=true; break; }
+                    lines.Add(block);
+                }
             lines.Sort((a,b)=>a.Bounds.Top==b.Bounds.Top ? a.Bounds.Left.CompareTo(b.Bounds.Left) :
                 a.Bounds.Top.CompareTo(b.Bounds.Top));
             var heights=new List<int>();

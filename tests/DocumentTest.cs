@@ -62,6 +62,23 @@ namespace QuickShot
                         page.IndexOf("第二表")<=page.IndexOf("表间说明"))return 7;
                     Console.WriteLine("two isolated grids and intervening prose ok");
                 }
+                var assets=new DocumentPictures();
+                var auto=DocumentMarkdown.Read(image,new List<RecognizedLine>{
+                    Line("插图前",210,18),Line("图注",399,18)},assets);
+                if(assets.Boxes.Count!=1 || !assets.Boxes.ContainsValue(new Rectangle(30,300,120,80)) ||
+                   auto.IndexOf("![img-")<=auto.IndexOf("插图前") || auto.IndexOf("图注")<=auto.IndexOf("![img-"))return 8;
+                using(var view=new DocumentWindow(image,auto,assets))
+                {
+                    view.Show();
+                    view.Refresh();
+                    if(!view.Serialize().Contains("base64,"))return 9;
+                    view.Editor.Text="删除图片";
+                    if(view.Serialize().Contains("base64,"))return 10;
+                }
+                var excluded=new DocumentPictures();
+                DocumentMarkdown.Read(image,new List<RecognizedLine>{Line("已识别文字",315,18)},excluded);
+                if(excluded.Boxes.Count!=0)return 11;
+                Console.WriteLine("figure extraction, ordering, OCR exclusion and removal ok");
                 string path=Path.GetTempFileName();
                 try
                 {
