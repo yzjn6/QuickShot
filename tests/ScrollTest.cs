@@ -99,6 +99,20 @@ namespace QuickShot
 
         static void LongRun()
         {
+            using(var initial=Numbered(0))
+            {
+                initial.RotateFlip(RotateFlipType.Rotate90FlipX);
+                using(var longRow=new ScrollBuffer(initial,true))
+                {
+                    for(int i=1;i<=46;i++)
+                        using(var frame=Numbered(i*787))
+                        {
+                            frame.RotateFlip(RotateFlipType.Rotate90FlipX);
+                            Check(longRow.Append(frame,i).Shift==787,"long horizontal shift");
+                        }
+                    longRow.SavePng("_local_/long-horizontal.png",true,System.Threading.CancellationToken.None,null);
+                }
+            }
             using (var first=Numbered(0))
             using (var buffer=new ScrollBuffer(first,false))
             {
@@ -112,6 +126,16 @@ namespace QuickShot
                 Check(!buffer.CanFlatten && buffer.Size.Height==1200+step*count,"long limit");
                 string folder=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"QuickShot.Long."+Guid.NewGuid().ToString("N"));
                 System.IO.Directory.CreateDirectory(folder);
+                buffer.SavePng("_local_/long-vertical.png",true,System.Threading.CancellationToken.None,null);
+                string keep=System.IO.Path.Combine(folder,"keep.png");
+                System.IO.File.WriteAllText(keep,"original");
+                using(var stop=new System.Threading.CancellationTokenSource())
+                {
+                    try { buffer.SavePng(keep,true,stop.Token,delegate(int n){stop.Cancel();}); throw new Exception("missing cancel"); }
+                    catch(OperationCanceledException) {}
+                }
+                Check(System.IO.File.ReadAllText(keep)=="original" && System.IO.Directory.GetFiles(folder).Length==1,"cancel safety");
+                System.IO.File.Delete(keep);
                 int parts=buffer.SaveParts(folder);
                 int row=0;
                 var files=System.IO.Directory.GetFiles(folder,"*.png");
@@ -206,6 +230,15 @@ namespace QuickShot
                     using (var part=buffer.Render(100,290))
                     using (var preview=buffer.Preview())
                     {
+                        string path="_local_/stream-"+horizontal+".png";
+                        buffer.SavePng(path,true,System.Threading.CancellationToken.None,null);
+                        using(var decoded=new Bitmap(path))
+                        {
+                            Check(decoded.Size==output.Size,"stream dimensions");
+                            for(int j=0;j<decoded.Height;j++)
+                                for(int i=0;i<decoded.Width;i++)
+                                    Check(decoded.GetPixel(i,j)==output.GetPixel(i,j),"streamed pixel");
+                        }
                         Check(output.Size==buffer.Size && (horizontal?output.Width:output.Height)==495,"dimensions");
                         for (int y=0;y<495;y++) for (int x=0;x<240;x++)
                         {

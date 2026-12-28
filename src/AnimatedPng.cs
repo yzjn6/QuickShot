@@ -27,7 +27,19 @@ namespace QuickShot
             return b[i]<<24 | b[i+1]<<16 | b[i+2]<<8 | b[i+3];
         }
 
-        static void WriteNumber(Stream output,int value)
+        internal static void Header(Stream output,Size size)
+        {
+            output.Write(signature,0,signature.Length);
+            using(var data=new MemoryStream())
+            {
+                WriteNumber(data,size.Width);
+                WriteNumber(data,size.Height);
+                data.Write(new byte[]{8,6,0,0,0},0,5);
+                Chunk(output,"IHDR",data.ToArray(),0);
+            }
+        }
+
+        internal static void WriteNumber(Stream output,int value)
         {
             for(int shift=24;shift>=0;shift-=8)output.WriteByte((byte)(value>>shift));
         }
@@ -38,7 +50,7 @@ namespace QuickShot
             return c;
         }
 
-        static void Chunk(Stream output,string kind,byte[] data,int offset)
+        internal static void Chunk(Stream output,string kind,byte[] data,int offset)
         {
             var tag=Encoding.ASCII.GetBytes(kind);
             int length=data.Length-offset;

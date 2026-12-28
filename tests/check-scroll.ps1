@@ -5,3 +5,5 @@ New-Item -ItemType Directory -Force _local_ | Out-Null
 if ($LASTEXITCODE) { throw "Compilation failed" }
 & ./_local_/ScrollTest.exe
 if ($LASTEXITCODE) { throw "Scroll regression" }
+python tests/check-scroll.py
+if ($LASTEXITCODE) { throw "Streaming PNG regression" }

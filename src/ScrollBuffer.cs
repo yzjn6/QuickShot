@@ -7,7 +7,7 @@ using System.IO;
 namespace QuickShot
 {
     // Completed strips are immutable. Only the last viewport is kept uncompressed.
-    internal sealed class ScrollBuffer : IDisposable
+    internal sealed partial class ScrollBuffer : IDisposable
     {
         sealed class Strip : IDisposable
         {

@@ -77,6 +77,7 @@ namespace QuickShot
         readonly Action<Bitmap> completed;
         bool busy, closing, paused;
         Action pending;
+        CancellationTokenSource saving;
         int moving;
         internal bool Finished { get; private set; }
 
@@ -108,12 +109,16 @@ namespace QuickShot
             timer.Tick+=delegate { Sample(); };
             Shown+=delegate { RefreshPreview(); Pause(false,"请在原窗口缓慢滚动"); };
             KeyDown+=delegate(object sender,KeyEventArgs e) {
-                if (e.KeyCode==Keys.Escape) Pause(true,"已暂停");
+                if (e.KeyCode==Keys.Escape)
+                {
+                    if(saving!=null)saving.Cancel(); else Pause(true,"已暂停");
+                }
             };
             FormClosing+=delegate(object sender,FormClosingEventArgs e) {
                 StopAuto();
                 timer.Stop();
                 closing=true;
+                if(saving!=null)saving.Cancel();
                 if (busy) e.Cancel=true;
             };
         }
@@ -168,7 +173,7 @@ namespace QuickShot
             preview.Image=buffer.Preview();
             if (old!=null) old.Dispose();
             undo.Enabled=buffer.Count>0;
-            finish.Enabled=buffer.CanFlatten;
+            finish.Text=buffer.CanFlatten?"完成":"存长图";
         }
 
         async void Sample()
@@ -221,9 +226,42 @@ namespace QuickShot
         void Finish()
         {
             Pause(true,"已暂停");
+            if(!buffer.CanFlatten) { SaveLong(); return; }
             using (var output=buffer.Flatten()) completed(output);
             Finished=true;
             Close();
+        }
+
+        async void SaveLong()
+        {
+            using(var dialog=new SaveFileDialog { Filter="PNG|*.png",FileName="QuickShot_Long.png",RestoreDirectory=true })
+            {
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+                string path=dialog.FileName;
+                bool replace=System.IO.File.Exists(path);
+                busy=true;
+                actions.Enabled=false;
+                var job=saving=new CancellationTokenSource();
+                Status("正在写入 PNG · Esc 取消");
+                try
+                {
+                    IProgress<int> progress=new Progress<int>(delegate(int percent) {
+                        if(saving==job && !closing)Status("正在写入 "+percent+"% · Esc 取消");
+                    });
+                    await Task.Run(delegate { buffer.SavePng(path,replace,job.Token,progress.Report); });
+                    Status("已保存 "+System.IO.Path.GetFileName(path));
+                }
+                catch(OperationCanceledException) { Status("已取消保存，可重试"); }
+                catch(Exception ex) { Status(ex.Message); }
+                finally
+                {
+                    saving=null;
+                    job.Dispose();
+                    busy=false;
+                    actions.Enabled=true;
+                    if(closing)Close();
+                }
+            }
         }
 
         void SaveParts()
