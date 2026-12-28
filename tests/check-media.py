@@ -8,6 +8,9 @@ with tempfile.TemporaryDirectory(prefix="QuickShot_") as root:
         frames=len(proc.stdout.read()) // (64*36*3)
         assert proc.wait()==0 and 36<=frames<=95,frames
         print("1080 recording decoded frames", frames)
+    fast=subprocess.check_output([tool,"-v","error","-i",str(Path(root)/"fast.mp4"),"-vf","scale=64:36","-f","rawvideo","-pix_fmt","rgb24","-"],timeout=15)
+    assert len(fast)//(64*36*3)>=54
+    print("60 fps decoded frames",len(fast)//(64*36*3))
     for corner, x, y in ((0, 548, 303), (3, 92, 57)):
         raw=subprocess.check_output([tool,"-v","error","-i",str(Path(root)/f"inset{corner}.mp4"),"-pix_fmt","rgb24","-f","rawvideo","-"],timeout=15)
         step=640*360*3

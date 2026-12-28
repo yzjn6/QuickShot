@@ -85,6 +85,14 @@ namespace QuickShot
                 if (RecordingDraft.Find(folder).Count!=0) throw new Exception("discard");
                 if (Directory.Exists(session.Folder)) throw new Exception("cleanup");
             }
+            using (var fast=new RecordingSession(tool,new System.Drawing.Rectangle(0,0,640,360),60,false,folder))
+            {
+                fast.Start();
+                Thread.Sleep(1200);
+                fast.Pause();
+                tool.Export(fast.Playlist,Path.Combine(folder,"fast.mp4"),0,fast.Duration,60,256,80,false,false,token);
+                fast.Discard();
+            }
             var cams=CameraInset.Parse("[dshow] \"测试摄像头\" (video)\n[dshow] Alternative name \"@device_pnp_test\"\n"+
                 "[dshow] \"test mic\" (audio)\n[dshow] Alternative name \"@device_audio\"");
             if (cams.Count!=1 || cams[0].Name!="测试摄像头") throw new Exception("camera list");

@@ -67,8 +67,8 @@ namespace QuickShot
 
         internal RecordingSession(MediaTool tool, Rectangle area, int rate, bool pointer,string root,bool microphone=false,bool loopback=false,CameraInset camera=null)
         {
-            if ((rate!=15 && rate!=30) || area.Width<16 || area.Height<16 || (long)area.Width*area.Height>9000000)
-                throw new ArgumentException("请选择至少 16 × 16、不超过 900 万像素的区域及 15/30 fps。");
+            if ((rate!=15 && rate!=30 && rate!=60) || area.Width<16 || area.Height<16 || (long)area.Width*area.Height>9000000)
+                throw new ArgumentException("请选择至少 16 × 16、不超过 900 万像素的区域及 15/30/60 fps。");
             this.tool=tool;
             mic=microphone;
             system=loopback;

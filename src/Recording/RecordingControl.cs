@@ -76,6 +76,8 @@ namespace QuickShot
         internal string SavedPath { get; private set; }
         internal bool Recorded { get { return session!=null && session.Duration>0; } }
 
+        int FrameRate { get { return fps.SelectedIndex==2 ? 60 : fps.SelectedIndex==0 ? 15 : 30; } }
+
         internal RecordingControl(MediaTool tool,Rectangle area,string folder,bool quick=false)
         {
             this.tool=tool;
@@ -86,14 +88,26 @@ namespace QuickShot
             StartPosition=FormStartPosition.Manual;
             TopMost=true;
             ShowInTaskbar=false;
-            ClientSize=new Size(456,106);
+            Font=new Font("Microsoft YaHei UI",9);
+            BackColor=Color.White;
+            ForeColor=Color.FromArgb(32,45,65);
+            status.ForeColor=Color.FromArgb(70,87,112);
+            foreach (var button in new[]{start,stop,cameraButton})
+            {
+                button.FlatStyle=FlatStyle.Flat;
+                button.FlatAppearance.BorderSize=0;
+                button.BackColor=button==start ? Color.FromArgb(30,99,220) : Color.FromArgb(235,241,250);
+                button.ForeColor=button==start ? Color.White : ForeColor;
+                button.Cursor=Cursors.Hand;
+            }
+            ClientSize=new Size(480,112);
             PlaceControls();
             border.Bounds=Rectangle.Inflate(area,2,2);
             var ring=new Region(border.ClientRectangle);
             ring.Exclude(new Rectangle(2,2,area.Width,area.Height));
             border.Region=ring;
             var row=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=42,Padding=new Padding(4) };
-            fps.Items.AddRange(new object[]{"15 fps","30 fps"});
+            fps.Items.AddRange(new object[]{"15 fps","30 fps","60 fps"});
             fps.SelectedIndex=1;
             row.Controls.AddRange(new Control[]{fps,pointer,start,stop,Clicks});
             Clicks.CheckedChanged+=delegate { UpdatePulse(); };
@@ -145,7 +159,7 @@ namespace QuickShot
                         int left=3-(int)countdown.Elapsed.TotalSeconds;
                         if (left>0) { status.Text=left+" 秒后开始   "+shortcuts; return; }
                         countdown.Stop();
-                        session=new RecordingSession(tool,area,fps.SelectedIndex==0?15:30,pointer.Checked,folder,mic.Checked,system.Checked,camera);
+                        session=new RecordingSession(tool,area,FrameRate,pointer.Checked,folder,mic.Checked,system.Checked,camera);
                         Resume();
                     }
                     else if (session!=null && session.Running)
@@ -291,7 +305,7 @@ namespace QuickShot
             try
             {
                 string path=RecordingPreview.QuickPath(folder,".mp4",DateTime.Now);
-                int rate=fps.SelectedIndex==0?15:30;
+                int rate=FrameRate;
                 var token=exporting.Token;
                 await Task.Run(delegate { tool.Export(session.Playlist,path,0,session.Duration,rate,128,80,session.HasAudio,false,token); });
                 SavedPath=path;
