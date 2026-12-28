@@ -206,7 +206,7 @@ namespace QuickShot
         void Renumber()
         {
             var changes=new List<Change>();
-            int value=0;
+            int value=firstNumber-1;
             for(int i=0;i<_shapes.Count;i++){
                 var n=_shapes[i] as ShapeNumber;
                 if(n==null || n.Value==++value)continue;
@@ -214,19 +214,26 @@ namespace QuickShot
                 n.Value=value;
                 changes.Add(new Change{Index=i,Before=before,After=n.Snapshot()});
             }
-            if(changes.Count>0)PushChange(new Change{Batch=changes});
+            if(changes.Count>0 || numberCursor!=value+1)
+            {
+                PushChange(new Change{Batch=changes,CursorBefore=numberCursor,CursorAfter=value+1});
+                numberCursor=value+1;
+            }
             Invalidate();
         }
 
         ContextMenuStrip NumberMenu(ShapeNumber n,Point local)
         {
             var menu=new ContextMenuStrip{ShowImageMargin=false,BackColor=Theme.Bg,ForeColor=Theme.Icon};
-            var input=new NumericUpDown{Minimum=1,Maximum=Math.Max(9999,n.Value),Value=n.Value,Width=84,
+            var input=new NumericUpDown{Minimum=0,Maximum=Math.Max(9999,n.Value),Value=Math.Max(0,n.Value),Width=84,
                 BackColor=Theme.Bg,ForeColor=Theme.Icon};
             menu.Items.Add(new ToolStripControlHost(input));
             Action apply=delegate{
                 int v=(int)input.Value;
                 if(v!=n.Value){
+                    if(_shapes.Exists(s=>s!=n && s is ShapeNumber && ((ShapeNumber)s).Value==v) &&
+                        MessageBox.Show(this,"编号 "+v+" 已使用，仍要重复使用吗？","编号",MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                     var before=n.Snapshot();n.Value=v;
                     Record(_shapes.IndexOf(n),before,n);Invalidate();
                 }
@@ -241,21 +248,11 @@ namespace QuickShot
                 var before=n.Snapshot();n.Target=null;
                 Record(_shapes.IndexOf(n),before,n);Invalidate();
             });
+            menu.Items.Add("编号设置…",null,delegate{ConfigureNumbers();});
             menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
             menu.Show(this,local);
             input.Focus();input.Select(0,input.Text.Length);
             return menu;
-        }
-
-        int NextNumber()
-        {
-            int max = 0;
-            foreach (ShapeBase s in _shapes)
-            {
-                ShapeNumber n = s as ShapeNumber;
-                if (n != null && n.Value > max) max = n.Value;
-            }
-            return max + 1;
         }
 
         ShapeBase CreateShape(Point pt)

@@ -44,6 +44,11 @@ namespace QuickShot
             Add("全局快捷键","热键 截图 快速键 贴图 窗口 上次区域 全屏 冲突 清空",delegate {
                 using(var dialog=primary.Settings(others))dialog.ShowDialog(this);
             });
+            Add("编号设置","起始数字 空号 自动补位",delegate {
+                var settings=UserSettings.Read(folder);
+                using(var dialog=new NumberSettings(settings.FirstNumber??1,settings.ReuseNumbers))
+                    if(dialog.ShowDialog(this)==DialogResult.OK)dialog.Save(folder);
+            });
             Add("恢复工具样式","默认 颜色 粗细 字号 画笔 箭头 形状 编号 马赛克 文字",ResetStyles);
             foreach(ToolStripItem item in Commands(menu.Items))
             {

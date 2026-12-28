@@ -11,6 +11,8 @@ namespace QuickShot
     internal sealed class UserSettings
     {
         [DataMember] internal int Version=1;
+        [DataMember] internal int? FirstNumber;
+        [DataMember] internal bool ReuseNumbers;
         [DataMember] internal bool Floating,HasPosition;
         [DataMember] internal int FloatX,FloatY;
         [DataMember] internal GestureOptions Gestures { get; set; }

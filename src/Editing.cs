@@ -12,6 +12,7 @@ namespace QuickShot
         sealed class Change
         {
             internal int Index;
+            internal int? CursorBefore,CursorAfter;
             internal ShapeBase Before, After;
             internal List<Change> Batch;
             internal Rectangle FromArea, ToArea;
@@ -30,7 +31,15 @@ namespace QuickShot
         }
         void Record(int index, ShapeBase before, ShapeBase after)
         {
-            PushChange(new Change {Index=index, Before=before, After=after==null?null:after.Snapshot()});
+            var change=new Change {Index=index, Before=before, After=after==null?null:after.Snapshot()};
+            var badge=after as ShapeNumber;
+            if(badge!=null && before==null)
+            {
+                change.CursorBefore=numberCursor;
+                numberCursor=Math.Max(numberCursor,badge.Value+1);
+                change.CursorAfter=numberCursor;
+            }
+            PushChange(change);
         }
         void PushChange(Change change)
         {
@@ -86,6 +95,7 @@ namespace QuickShot
                     var item = c.Batch[i];
                     targets[i].Value = ((ShapeNumber)(redo ? item.After : item.Before)).Value;
                 }
+                if(c.CursorBefore.HasValue)numberCursor=(redo?c.CursorAfter:c.CursorBefore).Value;
                 from.RemoveAt(from.Count - 1);
                 to.Add(c);
                 HistoryButtons();
@@ -102,6 +112,7 @@ namespace QuickShot
             }
             from.RemoveAt(from.Count - 1);
             to.Add(c);
+            if(c.CursorBefore.HasValue)numberCursor=(redo?c.CursorAfter:c.CursorBefore).Value;
             _hover = _active = null;
             if (restored != null)
             {
@@ -125,7 +136,10 @@ namespace QuickShot
         {
             try
             {
-                var styles=UserSettings.Read(_folder).Styles;
+                var settings=UserSettings.Read(_folder);
+                var styles=settings.Styles;
+                firstNumber=numberCursor=Math.Max(0,Math.Min(9999,settings.FirstNumber??1));
+                reuseNumbers=settings.ReuseNumbers;
                 foreach(ToolKind k in Tools)
                 {
                     string value;
