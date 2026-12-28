@@ -364,6 +364,7 @@ namespace QuickShot
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            if(Disposing || IsDisposed)return;
             Graphics g = e.Graphics;
             Rectangle dirty=Rectangle.Intersect(ClientRectangle,e.ClipRectangle);
             if(dirty.IsEmpty)return;
@@ -2112,6 +2113,11 @@ namespace QuickShot
                     lastActive.DisposeResources();
                 }
 
+            }
+            // Destroy child handles before releasing resources used by WM_PAINT.
+            base.Dispose(disposing);
+            if(disposing)
+            {
                 if (_screen != null) _screen.Dispose();
                 if (_brushDim != null) _brushDim.Dispose();
                 if (_brushSizeBg != null) _brushSizeBg.Dispose();
@@ -2123,7 +2129,6 @@ namespace QuickShot
                 if (_fontSizeInfo != null) _fontSizeInfo.Dispose();
                 if (_fontPix != null) _fontPix.Dispose();
             }
-            base.Dispose(disposing);
             if (textFont != null) textFont.Dispose();
         }
     }
