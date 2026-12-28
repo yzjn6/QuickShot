@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -8,81 +8,102 @@ namespace QuickShot
 {
     internal static class ClipboardImage
     {
-        internal static bool Set(Bitmap bmp, IntPtr owner = default(IntPtr))
+        internal static bool Set(Bitmap bmp,IntPtr owner)
         {
-            byte[] pixels = GetBgraPixels(bmp);
-            if (pixels == null) return false;
-
-            byte[] dibV5 = BuildDibV5(bmp.Width, bmp.Height, pixels);
-            byte[] dib = BuildDib(bmp.Width, bmp.Height, pixels);
-
-            byte[] png;
-            using (MemoryStream ms = new MemoryStream())
-            {
-                bmp.Save(ms, ImageFormat.Png);
-                png = ms.ToArray();
-            }
-
-            int attempts = 0;
-            while (!Native.OpenClipboard(owner))
-            {
-                if (++attempts == 5) return false;
-                System.Threading.Thread.Sleep(20);
-            }
+            if(owner==IntPtr.Zero)return false;
+            IntPtr v5=IntPtr.Zero,dib=IntPtr.Zero,png=IntPtr.Zero;
             try
             {
-                Native.EmptyClipboard();
-                bool ok = Put(Native.CF_DIBV5, dibV5);
-                ok |= Put(Native.CF_DIB, dib);
-                uint cfPng = Native.RegisterClipboardFormat("PNG");
-                if (cfPng != 0) ok |= Put(cfPng, png);
-                return ok;
+                var pixels=GetBgraPixels(bmp);
+                v5=Prepare(BuildDibV5(bmp.Width,bmp.Height,pixels.Length),pixels,pixels.Length);
+                dib=Prepare(BuildDib(bmp.Width,bmp.Height,pixels.Length),pixels,pixels.Length);
+                if(v5==IntPtr.Zero || dib==IntPtr.Zero)return false;
+                uint cfPng=Native.RegisterClipboardFormat("PNG");
+                if(cfPng!=0)
+                    using(var encoded=new MemoryStream())
+                    {
+                        bmp.Save(encoded,ImageFormat.Png);
+                        png=Prepare(null,encoded.GetBuffer(),checked((int)encoded.Length));
+                        if(png==IntPtr.Zero)return false;
+                    }
+
+                // Prepare all transferable handles before replacing the user's clipboard.
+                for(int attempt=1;!Native.OpenClipboard(owner);attempt++)
+                {
+                    if(attempt>=5)return false;
+                    System.Threading.Thread.Sleep(20);
+                }
+                try
+                {
+                    if(!Native.EmptyClipboard())return false;
+                    bool ok=Transfer(Native.CF_DIBV5,ref v5);
+                    ok|=Transfer(Native.CF_DIB,ref dib);
+                    if(cfPng!=0)ok|=Transfer(cfPng,ref png);
+                    return ok;
+                }
+                finally { Native.CloseClipboard(); }
+            }
+            catch(Exception ex)
+            {
+                if(ex is OutOfMemoryException || ex is OverflowException || ex is ExternalException ||
+                   ex is ArgumentException || ex is InvalidOperationException)return false;
+                throw;
             }
             finally
             {
-                Native.CloseClipboard();
+                if(v5!=IntPtr.Zero)Native.GlobalFree(v5);
+                if(dib!=IntPtr.Zero)Native.GlobalFree(dib);
+                if(png!=IntPtr.Zero)Native.GlobalFree(png);
             }
         }
 
-        static bool Put(uint format, byte[] data)
+        static IntPtr Prepare(byte[] header,byte[] data,int count)
         {
-            IntPtr hMem = Native.GlobalAlloc(Native.GMEM_MOVEABLE, new UIntPtr((uint)data.Length));
-            if (hMem == IntPtr.Zero) return false;
-            IntPtr ptr = Native.GlobalLock(hMem);
-            if (ptr == IntPtr.Zero) { Native.GlobalFree(hMem); return false; }
-            Marshal.Copy(data, 0, ptr, data.Length);
-            Native.GlobalUnlock(hMem);
-            if (Native.SetClipboardData(format, hMem) == IntPtr.Zero)
+            int offset=header==null?0:header.Length;
+            int bytes=checked(offset+count);
+            var handle=Native.GlobalAlloc(Native.GMEM_MOVEABLE,new UIntPtr((uint)bytes));
+            if(handle==IntPtr.Zero)return IntPtr.Zero;
+            try
             {
-                Native.GlobalFree(hMem);
-                return false;
+                var target=Native.GlobalLock(handle);
+                if(target==IntPtr.Zero)return IntPtr.Zero;
+                try
+                {
+                    if(offset>0)Marshal.Copy(header,0,target,offset);
+                    Marshal.Copy(data,0,IntPtr.Add(target,offset),count);
+                }
+                finally { Native.GlobalUnlock(handle); }
+                var ready=handle;
+                handle=IntPtr.Zero;
+                return ready;
             }
+            finally { if(handle!=IntPtr.Zero)Native.GlobalFree(handle); }
+        }
+
+        static bool Transfer(uint format,ref IntPtr handle)
+        {
+            if(Native.SetClipboardData(format,handle)==IntPtr.Zero)return false;
+            handle=IntPtr.Zero;
             return true;
         }
 
-        static byte[] GetBgraPixels(Bitmap bmp)
+        internal static byte[] GetBgraPixels(Bitmap bmp)
         {
-            Rectangle rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
-            BitmapData bd = null;
+            int width=bmp.Width,height=bmp.Height;
+            int row=checked(width*4);
+            var data=new byte[checked(row*height)];
+            var bd=bmp.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
             try
             {
-                bd = bmp.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                int bytes = bd.Stride * bmp.Height;
-                byte[] data = new byte[bytes];
-                Marshal.Copy(bd.Scan0, data, 0, bytes);
+                if(Math.Abs((long)bd.Stride)<row)throw new ArgumentException("Invalid bitmap stride");
+                for(int y=0;y<height;y++)
+                    Marshal.Copy(IntPtr.Add(bd.Scan0,checked(y*bd.Stride)),data,y*row,row);
                 return data;
             }
-            catch
-            {
-                return null;
-            }
-            finally
-            {
-                if (bd != null) bmp.UnlockBits(bd);
-            }
+            finally { bmp.UnlockBits(bd); }
         }
 
-        static byte[] BuildDibV5(int w, int h, byte[] pixels)
+        internal static byte[] BuildDibV5(int w, int h, int bytes)
         {
             using (MemoryStream ms = new MemoryStream())
             using (BinaryWriter bw = new BinaryWriter(ms))
@@ -93,7 +114,7 @@ namespace QuickShot
                 bw.Write((ushort)1);
                 bw.Write((ushort)32);
                 bw.Write((uint)3);
-                bw.Write((uint)pixels.Length);
+                bw.Write((uint)bytes);
                 bw.Write(0);
                 bw.Write(0);
                 bw.Write((uint)0);
@@ -108,13 +129,12 @@ namespace QuickShot
                 bw.Write((uint)0);
                 bw.Write((uint)0);
                 bw.Write((uint)0);
-                bw.Write(pixels);
                 bw.Flush();
                 return ms.ToArray();
             }
         }
 
-        static byte[] BuildDib(int w, int h, byte[] pixels)
+        internal static byte[] BuildDib(int w, int h, int bytes)
         {
             using (MemoryStream ms = new MemoryStream())
             using (BinaryWriter bw = new BinaryWriter(ms))
@@ -125,12 +145,11 @@ namespace QuickShot
                 bw.Write((ushort)1);
                 bw.Write((ushort)32);
                 bw.Write((uint)0);
-                bw.Write((uint)pixels.Length);
+                bw.Write((uint)bytes);
                 bw.Write(0);
                 bw.Write(0);
                 bw.Write((uint)0);
                 bw.Write((uint)0);
-                bw.Write(pixels);
                 bw.Flush();
                 return ms.ToArray();
             }

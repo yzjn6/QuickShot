@@ -217,8 +217,12 @@ namespace QuickShot
 
         void InlineHint(string text)
         {
-            if (_tip!=null && _toolbar!=null && _toolbar.Visible)
-                _tip.Show(text,this,_toolbar.Left+8,_toolbar.Top>48?_toolbar.Top-38:_toolbar.Bottom+4,2300);
+            if(!Visible || IsDisposed)return;
+            if(_tip==null)_tip=new ToolTip();
+            Point where=_toolbar!=null && _toolbar.Visible
+                ? new Point(_toolbar.Left+8,_toolbar.Top>48?_toolbar.Top-38:_toolbar.Bottom+4)
+                : PointToClient(Cursor.Position);
+            _tip.Show(text,this,Math.Max(0,Math.Min(Width-320,where.X)),Math.Max(0,Math.Min(Height-42,where.Y)),3000);
         }
 
         void CopyImageText()

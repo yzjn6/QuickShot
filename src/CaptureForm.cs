@@ -2032,7 +2032,7 @@ namespace QuickShot
                 }
                 else if (!ClipboardImage.Set(bmp, Handle))
                 {
-                    MessageBox.Show(this, "剪贴板暂时不可用，请重新确认截图。", "QuickShot");
+                    InlineHint("复制失败，按 Enter 重试或 Ctrl+S 另存为");
                     return;
                 }
                 else RecordOutput(bmp, "复制", null);
