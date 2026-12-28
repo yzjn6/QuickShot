@@ -248,7 +248,7 @@ namespace QuickShot
             if(r!=null){r.StrokeWidth=_strokeWidth;r.Filled=_filled;}
             if(e!=null){e.StrokeWidth=_strokeWidth;e.Filled=_filled;}
             if(a!=null){a.ArrowSize=_arrowSize;a.Filled=_filled;a.Mode=arrowMode;}
-            if(n!=null)n.Filled=_filled;
+            if(n!=null){n.Filled=_filled;n.Radius=_numberRadius;}
             if(s is ShapeHighlight)((ShapeHighlight)s).BrushWidth=_brushWidth;
             if(l!=null){l.BrushWidth=_brushWidth;l.SemiTransparent=_semiTransparent;}
             if(t!=null){t.FontSize=_fontSize;t.Bold=_bold;t.Italic=_italic;}

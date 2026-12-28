@@ -197,6 +197,8 @@ namespace QuickShot
             using(Pen pen=new Pen(ink,Math.Max(1,v)))
             using(Brush brush=new SolidBrush(ink)){
                 switch(Kind){
+                case ToolKind.Number:
+                    new ShapeNumber{Center=new Point(20,14),Radius=Math.Min(12,6+v*.22f),Color=ink,Filled=Filled}.Paint(g,new PaintContext{Scale=1});break;
                 case ToolKind.Rect:g.DrawRectangle(pen,7,6,26,16);break;
                 case ToolKind.Ellipse:g.DrawEllipse(pen,7,6,26,16);break;
                 case ToolKind.Arrow:

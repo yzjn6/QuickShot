@@ -193,6 +193,14 @@ namespace QuickShot
                 Require(last().Target==next && last().Center==center,"redo target");
                 tip=next;
             }
+            SelectShape(last());
+            float radius=last().Radius;
+            foreach(Control c in _subBar.Controls)if(c is ToolSlider)((ToolSlider)c).Step(5);
+            Require(last().Radius==radius+5 && last().Center==center && last().Target==tip,"resize badge");
+            Undo();
+            Require(last().Radius==radius,"undo radius");
+            Redo();
+            Require(last().Radius==radius+5 && last().Value==4,"redo radius");
             SelectShape(_shapes[1]);
             OnKeyDown(new KeyEventArgs(Keys.Delete));
             Require(_shapes.Count==3 && ((ShapeNumber)_shapes[1]).Value==3 && NextNumber()==5,"deletion policy");

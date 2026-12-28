@@ -1086,6 +1086,7 @@ namespace QuickShot
                 }
                 else
                 {
+                    if(n.Radius>=96)return;
                     n.Radius = Math.Min(96,n.Radius+1);
                 }
                 Record(_shapes.IndexOf(n),old,n);
@@ -1838,6 +1839,7 @@ namespace QuickShot
 
                     case ToolKind.Number:
                         AddFillToggle(bar, "填充", Symbol.SolidEllipse);
+                        AddSlider(bar,96f,6f,_numberRadius,delegate(float v){ _numberRadius=v; });
                         break;
 
                     case ToolKind.Magnify:
@@ -1942,7 +1944,7 @@ namespace QuickShot
             preview.Kind=_tool;
             preview.Filled=_filled;
             preview.Ink=delegate{return _color;};
-            _tip.SetToolTip(sl, _tool==ToolKind.Mosaic?"马赛克颗粒和笔宽":"拖动或滚轮调节");
+            _tip.SetToolTip(sl, _tool==ToolKind.Number?"编号半径 · 拖动或滚轮调节":_tool==ToolKind.Mosaic?"马赛克颗粒和笔宽":"拖动或滚轮调节");
             bar.Controls.Add(sl);
             bar.Controls.Add(preview);
         }
