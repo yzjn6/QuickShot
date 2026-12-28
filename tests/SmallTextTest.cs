@@ -20,6 +20,16 @@ namespace QuickShot
                 var tags=LocalOcr.Languages();
                 if (tags.Count>0) Measure(bmp,labels,tags[0]);
                 if (Measure(bmp,labels,ScreenOcr.Auto)<9) return 1;
+                g.Clear(Color.White);
+                using (var tiny=new Font("Microsoft YaHei UI",11,GraphicsUnit.Pixel))
+                {
+                    for (int i=0;i<labels.Length;i++)
+                    {
+                        g.DrawString(labels[i],tiny,i%2==0 ? Brushes.Black : Brushes.Blue,24,8+24*i);
+                        g.DrawString(i.ToString(),tiny,Brushes.Black,165,8+24*i);
+                    }
+                    if (Measure(bmp,labels,ScreenOcr.Auto)<9) return 5;
+                }
                 using (var tall=new Bitmap(480,3600))
                 using (var graphics=Graphics.FromImage(tall))
                 using (var large=new Font("Microsoft YaHei UI",24,GraphicsUnit.Pixel))

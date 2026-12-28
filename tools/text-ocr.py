@@ -30,6 +30,11 @@ def emit(kind, text, points, scale, confidence):
 def recognize(data):
     image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     h, w = image.shape[:2]
+    # Neutral UI text often has coloured subpixel fringes. Suppress those
+    # before resizing, leaving colourful pages intact.
+    if np.mean(np.ptp(image[::3, ::3], axis=2) <= 32) >= .85:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        image = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
     scale = min(2.0, 1600 / max(h, w)) if max(h, w) < 1000 and min(h, w) < 240 else 1
     if scale > 1:
         image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
