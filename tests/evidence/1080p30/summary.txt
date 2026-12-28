@@ -1,0 +1,1 @@
+wallMs=600397 duration=600.466666666667 dropped=0 duplicate=0 stopMs=210
