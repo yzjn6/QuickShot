@@ -388,7 +388,9 @@ namespace QuickShot
             PaintLayers(g,true);
             if (textStart>=0 && imageText!=null) imageText.Highlight(g,_sel.Location,textStart,textEnd);
             if (_cropGrip==0 && _active != null){
-                ShapeDragger.Paint(g, FrameForPaint(_active), IconFont.Scale);
+                var selectedArrow=_active as ShapeArrow;
+                if(selectedArrow!=null)selectedArrow.PaintEndpoints(g,IconFont.Scale);
+                else ShapeDragger.Paint(g, FrameForPaint(_active), IconFont.Scale);
                 var badge=_active as ShapeNumber;
                 if(badge!=null && badge.HasLeader(_ctx.Scale)){
                     Point tip=badge.Target.Value;
@@ -614,11 +616,18 @@ namespace QuickShot
         }
 
         // Bits 1/2 are the horizontal edges, 4/8 the vertical edges, 16 moves the box.
+        int ActiveHandle(Point pt)
+        {
+            var arrow=_active as ShapeArrow;
+            if(arrow!=null)return arrow.Endpoint(pt,IconFont.Scale);
+            return ShapeDragger.HitHandle(_active.GetFrame(),pt,IconFont.Scale);
+        }
+
         int CropGrip(Point pt)
         {
             if (applyEdit != null || mask!=null) return 0;
             if (!_selected || DrawingMode || _textBox!=null || GestureBusy) return 0;
-            if (_active!=null && ShapeDragger.HitHandle(_active.GetFrame(),pt,IconFont.Scale)!=ShapeDragger.None)return 0;
+            if (_active!=null && (ActiveHandle(pt)!=ShapeDragger.None || AtTip(_active as ShapeNumber,pt)))return 0;
             int pad = (int)Math.Ceiling(5 * IconFont.Scale);
             if (!Rectangle.Inflate(_sel, pad, pad).Contains(pt)) return 0;
             int h = Math.Abs(pt.X-_sel.Left)<=pad ? 1 : Math.Abs(pt.X-_sel.Right)<=pad ? 2 : 0;
@@ -706,7 +715,7 @@ namespace QuickShot
                         (!lens.GetBounds().Contains(pt) && lens.SampleBox(_sel).Contains(pt))))
                     { BeginDrag(lens,103,pt); return; }
                     if(AtTip(_active as ShapeNumber,pt)){BeginDrag(_active,102,pt);return;}
-                    int handle=ShapeDragger.HitHandle(_active.GetFrame(),pt,IconFont.Scale);
+                    int handle=ActiveHandle(pt);
                     if(handle!=ShapeDragger.None){BeginDrag(_active,handle,pt);return;}
                 }
                 ShapeBase hit=HitTest(pt);
@@ -857,8 +866,13 @@ namespace QuickShot
                 ShapeArrow arrow=_active as ShapeArrow;
                 if(arrow!=null&&(_dragHandle==100||_dragHandle==101)){
                     bool shift=(ModifierKeys&Keys.Shift)!=0;
-                    if(_dragHandle==100)arrow.Start=shift?Snap45(arrow.End,pt):pt;
-                    else arrow.End=shift?Snap45(arrow.Start,pt):pt;
+                    Point fixedPoint=_dragHandle==100 ? arrow.End : arrow.Start;
+                    Point proposed=shift?Snap45(fixedPoint,pt):pt;
+                    if(Math.Abs(fixedPoint.X-proposed.X)>=2 || Math.Abs(fixedPoint.Y-proposed.Y)>=2)
+                    {
+                        if(_dragHandle==100)arrow.Start=proposed;
+                        else arrow.End=proposed;
+                    }
                     _dragFramePaint=arrow.GetFrame();
                     Invalidate();
                     return;
@@ -889,7 +903,7 @@ namespace QuickShot
             if(AtTip(_active as ShapeNumber,pt)){Cursor=Cursors.Cross;return;}
             int hoverHandle = _active == null
                 ? ShapeDragger.None
-                : ShapeDragger.HitHandle(_active.GetFrame(), pt, IconFont.Scale);
+                : ActiveHandle(pt);
             ShapeBase hit = hoverHandle == ShapeDragger.None ? HitTest(pt) : null;
             Cursor desired;
             if (hoverHandle != ShapeDragger.None) desired = ShapeDragger.CursorFor(hoverHandle);
@@ -1015,11 +1029,6 @@ namespace QuickShot
             _dragFrame0 = f;
             _dragFramePaint = f;
             _dragStart = pt;
-            ShapeArrow arrow=s as ShapeArrow;
-            if(arrow!=null && handle!=ShapeDragger.Body){
-                if(Math.Abs(arrow.Start.X-pt.X)+Math.Abs(arrow.Start.Y-pt.Y)<14*IconFont.Scale)_dragHandle=100;
-                else if(Math.Abs(arrow.End.X-pt.X)+Math.Abs(arrow.End.Y-pt.Y)<14*IconFont.Scale)_dragHandle=101;
-            }
             s.BeginTransform();
             Cursor = ShapeDragger.CursorFor(handle);
             Invalidate();
@@ -1099,6 +1108,12 @@ namespace QuickShot
             {
                 ShapeBase s = _shapes[i];
                 if (s.HitTest(p)) return s;
+            }
+            // Prefer a real hit, then offer a narrow interaction margin on thin shafts.
+            for(int i=_shapes.Count-1;i>=0;i--)
+            {
+                var arrow=_shapes[i] as ShapeArrow;
+                if(arrow!=null && arrow.NearShaft(p,IconFont.Scale))return arrow;
             }
             return null;
         }

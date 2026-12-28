@@ -121,6 +121,30 @@ namespace QuickShot
         internal int ArrowSize = 18;
         internal bool Filled = true;
 
+        internal int Endpoint(Point point,float scale)
+        {
+            double first=Dist(Start,point),last=Dist(End,point);
+            double radius=Math.Min(Dist(Start,End)*.36,7*scale);
+            if(Math.Min(first,last)>radius)return ShapeDragger.None;
+            return first<last?100:101;
+        }
+
+        internal bool NearShaft(Point point,float scale)
+        {
+            return DistToSegment(point,Start,End)<=Math.Max(3,4*scale);
+        }
+
+        internal void PaintEndpoints(Graphics g,float scale)
+        {
+            float radius=(float)Math.Min(4*scale,Math.Max(2,Dist(Start,End)*.22));
+            using(var outline=new Pen(Theme.Blue,Math.Max(1,scale)))
+                foreach(var point in new[]{Start,End})
+                {
+                    g.FillEllipse(Brushes.White,point.X-radius,point.Y-radius,2*radius,2*radius);
+                    g.DrawEllipse(outline,point.X-radius,point.Y-radius,2*radius,2*radius);
+                }
+        }
+
         GraphicsPath BuildPath(float scale)
         {
             float size = ArrowSize * scale;

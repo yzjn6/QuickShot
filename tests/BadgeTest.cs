@@ -19,6 +19,60 @@ namespace QuickShot
             OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,b.X,b.Y,0));
         }
 
+        void Arrows()
+        {
+            Show();
+            _selected=true;
+            _sel=_vs;
+            ShowToolbar();
+            EnterDragMode();
+            float old=IconFont.Scale;
+            try
+            {
+                foreach(float scale in new[]{1f,1.5f,2f})
+                foreach(int length in new[]{20,25,50,200,800,2000})
+                foreach(int size in new[]{3,9,24,36})
+                for(int i=0;i<8;i++)
+                {
+                    IconFont.Scale=scale;
+                    var arrow=new ShapeArrow { Start=new Point(2200,2200),ArrowSize=size };
+                    arrow.End=new Point(2200+(int)Math.Round(length*Math.Cos(i*Math.PI/4)),
+                        2200+(int)Math.Round(length*Math.Sin(i*Math.PI/4)));
+                    Require(arrow.Endpoint(arrow.Start,scale)==100 && arrow.Endpoint(arrow.End,scale)==101,"endpoint overlap");
+                    var mid=new Point((arrow.Start.X+arrow.End.X)/2,(arrow.Start.Y+arrow.End.Y)/2);
+                    Require(arrow.Endpoint(mid,scale)==ShapeDragger.None && arrow.NearShaft(mid,scale),"body swallowed");
+                }
+                IconFont.Scale=2;
+                foreach(int length in new[]{25,800})
+                {
+                    var a=new Point(100,240);
+                    var b=new Point(100+length,240);
+                    var arrow=new ShapeArrow { Start=a,End=b,ArrowSize=9,Color=Color.Red };
+                    _shapes.Add(arrow);
+                    SelectShape(arrow);
+                    var move=new Point(b.X+5,b.Y+40);
+                    Stroke(b,move);
+                    Require(arrow.Start==a && arrow.End==move,"wrong tip "+length);
+                    Undo();
+                    Require(((ShapeArrow)_shapes[0]).End==b,"undo tip");
+                    Redo();
+                    var tail=new Point(90,180);
+                    Stroke(a,tail);
+                    arrow=(ShapeArrow)_shapes[0];
+                    Require(arrow.Start==tail && arrow.End==move,"wrong tail");
+                    ClearSelection();
+                    _shapes.Clear();
+                }
+                IconFont.Scale=1;
+                var thin=new ShapeArrow { Start=new Point(20,180),End=new Point(240,180),ArrowSize=3 };
+                _shapes.Add(thin);
+                Require(!thin.HitTest(new Point(120,183)) && HitTest(new Point(120,183))==thin,"strict and interactive hits");
+            }
+            finally { IconFont.Scale=old; }
+            Close();
+            Console.WriteLine("T07 endpoint and body hit matrix, actual 25/800px drags, undo and redo ok");
+        }
+
         void Badges()
         {
             Show();
@@ -90,6 +144,7 @@ namespace QuickShot
             {
                 var area=new Rectangle(0,0,1050,600);
                 using(var f=new CaptureForm(new Bitmap(1050,600),area,true,folder))f.Badges();
+                using(var f=new CaptureForm(new Bitmap(1050,600),area,true,folder))f.Arrows();
                 foreach(int start in new[]{0,9,99})
                 {
                     using(var settings=new NumberSettings(start,true))settings.Save(folder);
