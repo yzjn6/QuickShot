@@ -173,7 +173,7 @@ namespace QuickShot
         {
             if (Running) throw new InvalidOperationException();
             foreach (string file in parts) File.Delete(file);
-            if (pending!=null) File.Delete(pending);
+            if (pending!=null && File.Exists(pending) && new FileInfo(pending).Length==0) File.Delete(pending);
             if (Playlist!=null) File.Delete(Playlist);
             File.Delete(Path.Combine(folder,"draft.json"));
             if (Directory.GetFileSystemEntries(folder).Length==0) Directory.Delete(folder);

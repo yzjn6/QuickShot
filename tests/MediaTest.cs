@@ -112,6 +112,25 @@ namespace QuickShot
                 tool.Run("-f lavfi -i testsrc2=size=640x360:rate=30 -t 1 -c:v libx264 -preset ultrafast "+MediaTool.Quote(parts[i]),token);
             }
             string list=MediaTool.Playlist(folder,parts);
+            string dir=Path.Combine(folder,"recordings",Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var tail=Path.Combine(dir,"part2.mkv");
+            File.Copy(parts[1],tail);
+            using (var stream=File.OpenWrite(tail)) stream.SetLength(stream.Length*9/10);
+            var orphan=RecordingDraft.Find(folder).Find(d=>d.Interrupted);
+            if (orphan==null || orphan.Probe(tool)<.5) throw new Exception("missing interrupted recording");
+            File.Copy(parts[0],Path.Combine(dir,"part1.mkv"));
+            RecordingDraft.Save(dir,new System.Collections.Generic.List<string>{"part1.mkv"},1,false);
+            var drafts=RecordingDraft.Find(folder);
+            if (drafts.Count!=2) throw new Exception("mixed recovery");
+            var good=drafts.Find(d=>!d.Interrupted).Playlist();
+            var recovered=orphan.Playlist();
+            tool.Export(recovered,Path.Combine(folder,"rescued.mp4"),0,orphan.Probe(tool),30,128,80,false,false,token);
+            File.Delete(recovered);
+            orphan.Remove();
+            if (!File.ReadAllText(good).Contains("part1.mkv") || RecordingDraft.Find(folder).Count!=1)
+                throw new Exception("draft damaged");
+            drafts.Find(d=>!d.Interrupted).Remove();
             Preview(tool,list,folder);
             string noise=Path.Combine(folder,"one.wav"), silence=Path.Combine(folder,"two.wav");
             tool.Run("-f lavfi -i anoisesrc=duration=0.5:amplitude=0.1 -ar 44100 "+MediaTool.Quote(noise),token);
