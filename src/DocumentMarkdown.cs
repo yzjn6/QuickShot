@@ -87,12 +87,13 @@ namespace QuickShot
             return ordered;
         }
 
-        internal static string Read(Bitmap image,List<RecognizedLine> source,DocumentPictures pictures=null)
+        internal static string Read(Bitmap image,List<RecognizedLine> source,DocumentPictures pictures=null,
+            System.Threading.CancellationToken token=default(System.Threading.CancellationToken))
         {
             var lines=new List<RecognizedLine>(source);
             var blocks=new Dictionary<RecognizedLine,string>();
             var figures=pictures==null ? null : new List<Rectangle>();
-            foreach(var table in TableLayout.Grids(image,source,figures))
+            foreach(var table in TableLayout.Grids(image,source,figures,token))
             {
                 var area=table.Bounds(new Rectangle(0,0,table.Columns,table.Rows));
                 lines.RemoveAll(line=>area.Contains(line.Bounds.Left+line.Bounds.Width/2,line.Bounds.Top+line.Bounds.Height/2));
@@ -103,6 +104,7 @@ namespace QuickShot
             if(figures!=null)
                 foreach(var figure in figures)
                 {
+                    token.ThrowIfCancellationRequested();
                     if(lines.Exists(line=>line.Bounds.IntersectsWith(figure)))continue;
                     var block=new RecognizedLine { Bounds=figure };
                     try { blocks.Add(block,pictures.Add(image,figure)); }

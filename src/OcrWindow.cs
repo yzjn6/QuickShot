@@ -87,17 +87,8 @@ namespace QuickShot
                 using(var dialog=new TranslationWindow(output.SelectionLength>0?output.SelectedText:output.Text))
                     dialog.ShowDialog(this);
             });
-            Add("文档",delegate {
-                if(cancel!=null) { status.Text="请等待识别完成。"; return; }
-                var pictures=new DocumentPictures();
-                using(var editor=new DocumentWindow(image,DocumentMarkdown.Read(image,lines,pictures),pictures))editor.ShowDialog(this);
-            });
-            Add("表格",delegate {
-                if(cancel!=null) { status.Text="请等待识别完成。"; return; }
-                var grids=TableLayout.Grids(image,lines);
-                if(grids.Count==0)grids.Add(TableLayout.Read(image,lines));
-                using(var editor=new TableWindow(image,grids))editor.ShowDialog(this);
-            });
+            Add("文档",delegate { Analyze(true); });
+            Add("表格",delegate { Analyze(false); });
             actions.Controls.Add(search);
             Add("查找", FindNext);
             KeyPreview=true;
@@ -151,6 +142,47 @@ namespace QuickShot
                 recognized=window.lines.Count>0;
                 if (recognized && index!=null) index(string.Join("\n",window.lines.ConvertAll(line=>line.Text)));
                 return copied;
+            }
+        }
+
+        async void Analyze(bool document)
+        {
+            if(cancel!=null)return;
+            if((long)image.Width*image.Height>32000000) { status.Text="请框选较小的识别范围。"; return; }
+            var previous=status.Text;
+            cancel=new CancellationTokenSource();
+            var token=cancel.Token;
+            run.Text="取消";
+            language.Enabled=false;
+            status.Text=document?"正在分析文档…":"正在分析表格…";
+            try
+            {
+                var pictures=new DocumentPictures();
+                string markdown=null;
+                List<TableLayout> grids=null;
+                using(var snapshot=(Bitmap)image.Clone())
+                    await Task.Run(delegate {
+                        if(document)markdown=DocumentMarkdown.Read(snapshot,lines,pictures,token);
+                        else
+                        {
+                            grids=TableLayout.Grids(snapshot,lines,null,token);
+                            if(grids.Count==0)grids.Add(TableLayout.Read(snapshot,lines,token));
+                        }
+                    },token);
+                token.ThrowIfCancellationRequested();
+                status.Text=previous;
+                using(Form editor=document?(Form)new DocumentWindow(image,markdown,pictures):new TableWindow(image,grids))
+                    editor.ShowDialog(this);
+            }
+            catch(OperationCanceledException) { status.Text="已取消版面分析"; }
+            catch(Exception ex) { status.Text=ex.Message; }
+            finally
+            {
+                cancel.Dispose();
+                cancel=null;
+                language.Enabled=true;
+                run.Text="重新识别";
+                if(closing)Close();
             }
         }
 

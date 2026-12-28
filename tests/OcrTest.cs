@@ -39,6 +39,26 @@ namespace QuickShot
 
     internal sealed partial class OcrWindow
     {
+        internal static bool CheckCancelLayout(Bitmap sample,bool document)
+        {
+            using(var view=new OcrWindow(sample,false))
+            using(var timer=new System.Windows.Forms.Timer { Interval=50 })
+            {
+                view.initialScan=System.Threading.Tasks.Task.FromResult(new System.Collections.Generic.List<RecognizedLine>());
+                int ticks=0;
+                timer.Tick+=delegate {
+                    if(++ticks>100)Environment.Exit(91);
+                    if(view.cancel!=null)return;
+                    timer.Stop();
+                    view.Analyze(document);
+                    view.Close();
+                };
+                timer.Start();
+                view.ShowDialog();
+                return view.closing && view.cancel==null && view.status.Text.Contains("已取消");
+            }
+        }
+
         internal static bool CheckShared(Bitmap sample,bool cancelWait)
         {
             var task=new System.Threading.Tasks.TaskCompletionSource<System.Collections.Generic.List<RecognizedLine>>(
@@ -180,6 +200,8 @@ namespace QuickShot
                     g.DrawString("QuickShot 2026",font,Brushes.Black,30,2825);
                     g.DrawString("文件保存",font,Brushes.Black,30,3150);
                 }
+                if(!OcrWindow.CheckCancelLayout(image,true) || !OcrWindow.CheckCancelLayout(image,false))return 12;
+                Console.WriteLine("cancel document and table layout on close ok");
                 if (!OcrWindow.CheckReview(image))return 11;
                 Console.WriteLine("uncertain word navigation and shifted correction offsets ok");
                 if (!OcrWindow.CheckShared(image,false) || !OcrWindow.CheckShared(image,true)) return 10;

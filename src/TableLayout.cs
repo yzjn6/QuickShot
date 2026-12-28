@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Threading;
 using System.Runtime.InteropServices;
 
 namespace QuickShot
@@ -35,7 +36,7 @@ namespace QuickShot
             return Rectangle.FromLTRB(X[span.Left],Y[span.Top],X[span.Right],Y[span.Bottom]);
         }
 
-        static byte[] Ink(Bitmap image)
+        static byte[] Ink(Bitmap image,CancellationToken token)
         {
             int w=image.Width,h=image.Height;
             if((long)w*h>32000000)throw new InvalidDataException("请框选较小的表格。");
@@ -46,6 +47,7 @@ namespace QuickShot
                 var row=new byte[w*4];
                 for(int y=0;y<h;y++)
                 {
+                    token.ThrowIfCancellationRequested();
                     Marshal.Copy(IntPtr.Add(data.Scan0,y*data.Stride),row,0,row.Length);
                     for(int x=0;x<w;x++)
                     {
@@ -142,12 +144,13 @@ namespace QuickShot
 
         // Start at long horizontal strokes, then follow connected borders.
         // The temporary marks are removed before measuring merged cells.
-        static List<Rectangle> Regions(byte[] ink,int w,int h)
+        static List<Rectangle> Regions(byte[] ink,int w,int h,CancellationToken token)
         {
             var boxes=new List<Rectangle>();
             var queue=new Queue<int>();
             for(int y=0;y<h;y++)
             {
+                token.ThrowIfCancellationRequested();
                 int run=0;
                 for(int x=0;x<w;x++)
                 {
@@ -159,6 +162,7 @@ namespace QuickShot
                     queue.Enqueue(seed);
                     while(queue.Count>0)
                     {
+                        token.ThrowIfCancellationRequested();
                         int at=queue.Dequeue(),cx=at%w,cy=at/w;
                         l=Math.Min(l,cx); r=Math.Max(r,cx);
                         t=Math.Min(t,cy); b=Math.Max(b,cy);
@@ -182,13 +186,14 @@ namespace QuickShot
             queue.Enqueue(at);
         }
 
-        internal static List<TableLayout> Grids(Bitmap image,List<RecognizedLine> lines,List<Rectangle> pictures=null)
+        internal static List<TableLayout> Grids(Bitmap image,List<RecognizedLine> lines,List<Rectangle> pictures=null,CancellationToken token=default(CancellationToken))
         {
             var result=new List<TableLayout>();
-            var ink=Ink(image);
+            var ink=Ink(image,token);
             long budget=ink.Length*2L;
-            foreach(var box in Regions(ink,image.Width,image.Height))
+            foreach(var box in Regions(ink,image.Width,image.Height,token))
             {
+                token.ThrowIfCancellationRequested();
                 if(result.Exists(prev=>prev.Bounds(new Rectangle(0,0,prev.Columns,prev.Rows)).IntersectsWith(box)))continue;
                 budget-=(long)box.Width*box.Height;
                 if(budget<0 || result.Count>=64)break;
@@ -227,10 +232,10 @@ namespace QuickShot
             return words;
         }
 
-        internal static TableLayout Read(Bitmap image,List<RecognizedLine> lines)
+        internal static TableLayout Read(Bitmap image,List<RecognizedLine> lines,CancellationToken token=default(CancellationToken))
         {
             var words=Words(lines);
-            var ink=Ink(image);
+            var ink=Ink(image,token);
             var x=Lines(ink,image.Width,image.Height,true);
             var y=Lines(ink,image.Width,image.Height,false);
             bool ruled=x.Count>=2 && y.Count>=2;
