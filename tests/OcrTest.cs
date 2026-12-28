@@ -77,7 +77,20 @@ namespace QuickShot
                 view.output.Text=row.Text;
                 view.FindCandidates();
                 if (view.uncertain.Count!=2) return false;
-                view.NextCandidate();
+                var key=new KeyEventArgs(Keys.F8);
+                view.OnKeyDown(key);
+                if (!key.SuppressKeyPress) return false;
+                view.preview.Dock=DockStyle.None; view.preview.Size=new Size(320,200);
+                using(var canvas=new Bitmap(320,200))
+                using(var graphics=Graphics.FromImage(canvas))
+                {
+                    if (!view.HighlightCandidate(graphics)) return false;
+                    bool zoomed=false;
+                    for(int y=100;y<200;y++)
+                        for(int x=0;x<320;x++)
+                            if (canvas.GetPixel(x,y).ToArgb()==Color.DarkOrange.ToArgb()) zoomed=true;
+                    if (!zoomed) return false;
+                }
                 if (view.output.SelectedText!="乙") return false;
                 view.output.SelectedText="corrected";
                 view.NextCandidate();

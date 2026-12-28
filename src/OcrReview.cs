@@ -19,7 +19,7 @@ namespace QuickShot
         void RefreshReview()
         {
             review.Visible=uncertain.Count>0;
-            review.Text="核对 "+uncertain.Count;
+            review.Text="核对 "+uncertain.Count+"  F8";
             preview.Invalidate();
         }
 
@@ -79,9 +79,34 @@ namespace QuickShot
         {
             var selected=uncertain.Find(c=>c.Start==output.SelectionStart && c.Length==output.SelectionLength);
             if (selected==null) return false;
+            var focus=Rectangle.Intersect(selected.Box,new Rectangle(Point.Empty,image.Size));
+            if (focus.Width<=0 || focus.Height<=0) return false;
             RectangleF box=Box(selected.Box);
             box.Inflate(2,2);
             using (var pen=new Pen(Color.DarkOrange,2)) graphics.DrawRectangle(pen,box.X,box.Y,box.Width,box.Height);
+            // Place context opposite the source so the original stays visible.
+            if (preview.Width<120 || preview.Height<160 || box.Height>=38) return true;
+            float zoom=Math.Min(6f,Math.Min(48f/focus.Height,(preview.Width-32f)/focus.Width));
+            if (zoom<=0 || zoom*focus.Height<box.Height) return true;
+            var source=focus;
+            int context=Math.Max(0,(int)(((preview.Width-32)/zoom-source.Width)/2));
+            source.Inflate(Math.Min(context,focus.Height*3),Math.Min(focus.Height/3,6));
+            source.Intersect(new Rectangle(Point.Empty,image.Size));
+            float w=source.Width*zoom, h=source.Height*zoom;
+            float top=box.Top>preview.Height/2 ? 14 : preview.Height-h-14;
+            var dest=new RectangleF((preview.Width-w)/2,top,w,h);
+            var state=graphics.Save();
+            try
+            {
+                graphics.FillRectangle(Brushes.White,dest.X-5,top-5,w+10,h+10);
+                graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                graphics.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                graphics.DrawImage(image,dest,source,GraphicsUnit.Pixel);
+                using (var pen=new Pen(Color.DarkOrange,2))
+                    graphics.DrawRectangle(pen,dest.X+(focus.X-source.X)*zoom-1,
+                        top+(focus.Y-source.Y)*zoom-1,focus.Width*zoom+2,focus.Height*zoom+2);
+            }
+            finally { graphics.Restore(state); }
             return true;
         }
     }

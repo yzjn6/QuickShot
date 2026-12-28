@@ -99,6 +99,7 @@ namespace QuickShot
             Add("查找", FindNext);
             KeyPreview=true;
             KeyDown+=delegate(object sender,KeyEventArgs e) {
+                if (e.KeyData==Keys.F8 && uncertain.Count>0) { e.SuppressKeyPress=true; NextCandidate(); }
                 if (e.KeyCode==Keys.Escape) { e.SuppressKeyPress=true; Close(); }
                 if (e.Control && e.KeyCode==Keys.F) { e.SuppressKeyPress=true; search.Focus(); search.SelectAll(); }
             };
