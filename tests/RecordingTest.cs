@@ -36,6 +36,8 @@ namespace QuickShot
                 Console.Error.WriteLine(e.Exception.Message+e.Exception.StackTrace); Environment.Exit(91);
             };
             File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
+            using (var fullscreen=new RecordingControl(tool,SystemInformation.VirtualScreen,folder))
+                if (!fullscreen.HideDuringCapture) Environment.Exit(13);
             var screen=Screen.PrimaryScreen.WorkingArea;
             var size=new Size(401,251);
             var area=new Rectangle(screen.Left+(screen.Width-size.Width)/2,screen.Top+(screen.Height-size.Height)/2,size.Width,size.Height);
@@ -44,6 +46,7 @@ namespace QuickShot
             using (var controls=new RecordingControl(tool,area,folder,quick))
             using (var timer=new Timer { Interval=150 })
             {
+                controls.HideDuringCapture=quick;
                 int stage=0,ticks=0;
                 bool requested=false,pulsed=false;
                 var row=controls.Controls[0];
@@ -83,11 +86,18 @@ namespace QuickShot
                     }
                     if (stage==0 && text.Text.Contains("00:00:01"))
                     {
-                        start.PerformClick(); stage++;
+                        if (quick)
+                        {
+                            if (controls.Visible) Environment.Exit(11);
+                            controls.PauseFromTray();
+                        }
+                        else start.PerformClick();
+                        stage++;
                     }
                     else if (stage==1 && start.Enabled && start.Text=="继续")
                     {
                         if (!quick && (!pulsed || controls.Pulse.Visible)) Environment.Exit(10);
+                        if (!controls.Visible) Environment.Exit(12);
                         source.BackColor=Color.SeaGreen;
                         source.Refresh();
                         start.PerformClick();
@@ -96,7 +106,7 @@ namespace QuickShot
                     else if (stage==2 && text.Text.Contains("00:00:02"))
                     {
                         stage++;
-                        stop.PerformClick();
+                        if (quick) controls.StopFromTray(); else stop.PerformClick();
                     }
                     else if (stage==3)
                     {

@@ -47,7 +47,7 @@ namespace QuickShot
         }
     }
 
-    internal sealed class RecordingControl : Form
+    internal sealed partial class RecordingControl : Form
     {
         internal HistoryStore History;
         readonly Rectangle area;
@@ -87,7 +87,7 @@ namespace QuickShot
             TopMost=true;
             ShowInTaskbar=false;
             ClientSize=new Size(456,106);
-            Location=ScrollWindow.FindSpace(area,Size);
+            PlaceControls();
             border.Bounds=Rectangle.Inflate(area,2,2);
             var ring=new Region(border.ClientRectangle);
             ring.Exclude(new Rectangle(2,2,area.Width,area.Height));
@@ -110,6 +110,7 @@ namespace QuickShot
             Controls.Add(status);
             status.Text="无声录制 · 受保护内容可能无法捕获";
             Shown+=delegate {
+                if (HideDuringCapture) PrepareTray();
                 border.Show();
                 Activate();
                 SystemEvents.SessionSwitch+=SessionChanged;
@@ -120,12 +121,12 @@ namespace QuickShot
             start.Click+=delegate {
                 if (session==null)
                 {
-                    if (Bounds.IntersectsWith(area)) { status.Text="请将控制条移出选区"; return; }
+                    if (!HideDuringCapture && Bounds.IntersectsWith(area)) { HideDuringCapture=true; PrepareTray(); }
                     start.Enabled=fps.Enabled=pointer.Enabled=mic.Enabled=system.Enabled=cameraButton.Enabled=false;
                     Text=direct.Checked?"快速录制 · 停止后保存 MP4":"录屏 · 停止后预览";
                     countdown.Restart();
                     timer.Start();
-                    status.Text="3 秒后开始";
+                    status.Text="3 秒后开始   "+shortcuts;
                 }
                 else if (session.Running) FinishPart(false,null);
                 else Resume();
@@ -142,14 +143,14 @@ namespace QuickShot
                     if (countdown.IsRunning)
                     {
                         int left=3-(int)countdown.Elapsed.TotalSeconds;
-                        if (left>0) { status.Text=left+" 秒后开始"; return; }
+                        if (left>0) { status.Text=left+" 秒后开始   "+shortcuts; return; }
                         countdown.Stop();
                         session=new RecordingSession(tool,area,fps.SelectedIndex==0?15:30,pointer.Checked,folder,mic.Checked,system.Checked,camera);
                         Resume();
                     }
                     else if (session!=null && session.Running)
                     {
-                        if (session.Failed || session.LowSpace || Bounds.IntersectsWith(area))
+                        if (session.Failed || session.LowSpace || (Visible && Bounds.IntersectsWith(area)))
                             FinishPart(false,session.Failed?"采集异常":session.LowSpace?"磁盘空间不足":"请移出选区");
                         else status.Text=(camera==null?"● 录制中   ":"● 录制中 · 摄像头开启   ")+TimeSpan.FromSeconds(session.Duration).ToString(@"hh\:mm\:ss");
                     }
@@ -229,11 +230,20 @@ namespace QuickShot
             Pulse.Begin();
         }
 
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll",EntryPoint="DwmFlush")]
+        static extern int FlushDesktop();
+
         void Resume()
         {
             try
             {
-                if (Bounds.IntersectsWith(area)) throw new InvalidOperationException("请将录制控制条移出选区。");
+                if (HideDuringCapture)
+                {
+                    Hide();
+                    FlushDesktop();
+                    recordingTray.Text="● 录制中 · "+shortcuts;
+                }
+                else if (Bounds.IntersectsWith(area)) throw new InvalidOperationException("请将录制控制条移出选区。");
                 session.Start();
                 UpdatePulse();
                 status.ForeColor=Color.Firebrick;
@@ -245,6 +255,7 @@ namespace QuickShot
             catch (Exception ex)
             {
                 timer.Stop();
+                if (HideDuringCapture) { Show(); recordingTray.Text="录制未启动"; }
                 status.Text=ex.Message;
                 start.Text="重试";
             }
@@ -319,6 +330,11 @@ namespace QuickShot
                 try { await Task.Run(new Action(session.Pause)); }
                 catch (Exception ex) { reason=ex.Message; }
                 if (IsDisposed) return;
+                if (HideDuringCapture)
+                {
+                    recordingTray.Text="已暂停 · "+shortcuts;
+                    Show();
+                }
                 status.ForeColor=SystemColors.ControlText;
                 status.Text=reason ?? "已暂停";
                 start.Text="继续";
@@ -366,6 +382,7 @@ namespace QuickShot
                 SystemEvents.PowerModeChanged-=PowerChanged;
                 SystemEvents.DisplaySettingsChanged-=LayoutChanged;
                 timer.Dispose();
+                ReleaseTray();
                 if (listing!=null) listing.Cancel();
                 if (Pulse!=null) Pulse.Dispose();
                 border.Dispose();
