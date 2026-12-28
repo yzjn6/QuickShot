@@ -864,6 +864,12 @@ namespace QuickShot
                     Invalidate();return;
                 }
                 ShapeArrow arrow=_active as ShapeArrow;
+                if(arrow!=null && _dragHandle==104)
+                {
+                    arrow.Bend=pt;
+                    Invalidate();
+                    return;
+                }
                 if(arrow!=null&&(_dragHandle==100||_dragHandle==101)){
                     bool shift=(ModifierKeys&Keys.Shift)!=0;
                     Point fixedPoint=_dragHandle==100 ? arrow.End : arrow.Start;
@@ -1770,7 +1776,7 @@ namespace QuickShot
                     case ToolKind.Arrow:
                         var styles=new ComboBox { Width=(int)(100*IconFont.ToolbarScale),
                             DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,AccessibleName="箭头样式" };
-                        styles.Items.AddRange(new object[]{"实心箭头","开口箭头","双头箭头","直线","尺寸线"});
+                        styles.Items.AddRange(new object[]{"实心箭头","开口箭头","双头箭头","直线","尺寸线","曲线箭头"});
                         styles.SelectedIndex=arrowMode==ArrowMode.Single?(_filled?0:1):(int)arrowMode+1;
                         styles.SelectionChangeCommitted+=delegate {
                             _filled=styles.SelectedIndex!=1;

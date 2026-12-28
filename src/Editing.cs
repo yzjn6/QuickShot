@@ -179,7 +179,7 @@ namespace QuickShot
             if(_tool==ToolKind.Arrow && argb==Color.FromArgb(207,19,34).ToArgb())_color=Palette[0];
             if(_tool==ToolKind.Number)_numberRadius=Math.Max(6,Math.Min(96,w));
             _strokeWidth=Math.Max(1,Math.Min(16,w)); _brushWidth=Math.Max(1,Math.Min(60,w));
-            if(_tool==ToolKind.Arrow)arrowMode=(ArrowMode)((flags>>8)&3);
+            if(_tool==ToolKind.Arrow)arrowMode=(ArrowMode)Math.Min(4,(flags>>8)&7);
             _arrowSize=Math.Max(3,Math.Min(60,w)); _fontSize=Math.Max(16,Math.Min(66,w));
             _mosaicBrush=Math.Max(26,Math.Min(86,w));
             if (_tool==ToolKind.Magnify) { magnification=Math.Max(2,Math.Min(8,(flags>>8)&15)); connectLens=(flags&64)!=0; lensLayers=(flags&128)!=0; }

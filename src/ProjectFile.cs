@@ -154,6 +154,11 @@ namespace QuickShot
                 w.Write(a.Mode==ArrowMode.Single?3:12);
                 PointTo(w,a.Start); PointTo(w,a.End); w.Write(a.ArrowSize); w.Write(a.Filled);
                 if(a.Mode!=ArrowMode.Single)w.Write((int)a.Mode);
+                if(a.Mode==ArrowMode.Curve)
+                {
+                    w.Write(a.BendOffset.HasValue);
+                    if(a.BendOffset.HasValue)PointTo(w,a.BendOffset.Value);
+                }
             }
             else if (n != null)
             {
@@ -198,7 +203,10 @@ namespace QuickShot
                 case 1: shape = new ShapeRect { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 2: shape = new ShapeEllipse { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 12: shape=new ShapeArrow { Start=ReadPoint(r),End=ReadPoint(r),ArrowSize=Limit(r.ReadInt32(),1,4096),
-                    Filled=r.ReadBoolean(),Mode=(ArrowMode)Limit(r.ReadInt32(),1,3) }; break;
+                    Filled=r.ReadBoolean(),Mode=(ArrowMode)Limit(r.ReadInt32(),1,4) };
+                    var curved=(ShapeArrow)shape;
+                    if(curved.Mode==ArrowMode.Curve && r.ReadBoolean())curved.BendOffset=ReadPoint(r);
+                    break;
                 case 3: shape = new ShapeArrow { Start=ReadPoint(r), End=ReadPoint(r), ArrowSize=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 4:
                     var n = new ShapeNumber { Center=ReadPoint(r), Radius=Positive(r), Value=r.ReadInt32(), Filled=r.ReadBoolean() };

@@ -64,7 +64,7 @@ namespace QuickShot
                     _shapes.Clear();
                 }
                 IconFont.Scale=1;
-                using(var sample=new Bitmap(420,270))
+                using(var sample=new Bitmap(420,400))
                 using(var g=Graphics.FromImage(sample))
                 {
                     g.Clear(Color.White);
@@ -78,6 +78,25 @@ namespace QuickShot
                         Require(item.HitTest(new Point(120,item.Start.Y)),"shaft missing "+i);
                         if(i==4)Require(item.Measurement=="335 px","pixel dimension");
                     }
+                    var curve=new ShapeArrow { Start=new Point(40,365),End=new Point(375,365),
+                        ArrowSize=21,Color=Color.FromArgb(218,49,65),Mode=ArrowMode.Curve };
+                    curve.Paint(g,ctx);
+                    _shapes.Add(curve);
+                    SelectShape(curve);
+                    var original=curve.Bend;
+                    Require(curve.HitTest(original) && !curve.NearShaft(new Point(200,365),1),"curve hit");
+                    Stroke(curve.Bend,new Point(210,310));
+                    Require(curve.Bend==new Point(210,310) && curve.End==new Point(375,365),"bend move");
+                    Undo();
+                    Require(((ShapeArrow)_shapes[0]).Bend==original,"bend undo");
+                    Redo();
+                    Require(((ShapeArrow)_shapes[0]).Bend==new Point(210,310),"bend redo");
+                    Stroke(new Point(126,324),new Point(146,364));
+                    curve=(ShapeArrow)_shapes[0];
+                    Require(curve.Start==new Point(60,405) && curve.Bend==new Point(230,350) &&
+                        curve.End==new Point(395,405),"curve body translation");
+                    ClearSelection();
+                    _shapes.Clear();
                     sample.Save("_local_/arrow-modes.png");
                 }
                 var thin=new ShapeArrow { Start=new Point(20,180),End=new Point(240,180),ArrowSize=3 };

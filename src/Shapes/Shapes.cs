@@ -115,13 +115,67 @@ namespace QuickShot
         }
     }
 
-    internal enum ArrowMode { Single, Double, Line, Dimension }
+    internal enum ArrowMode { Single, Double, Line, Dimension, Curve }
 
     internal sealed class ShapeArrow : ShapeBase
     {
         internal Point Start, End;
         internal int ArrowSize = 18;
         internal ArrowMode Mode;
+        internal Point? BendOffset;
+
+        Point Middle { get { return new Point((Start.X+End.X)/2,(Start.Y+End.Y)/2); } }
+        internal Point Bend
+        {
+            get
+            {
+                var middle=Middle;
+                if(BendOffset.HasValue)return middle+new Size(BendOffset.Value);
+                double factor=Math.Min(.22,90/Math.Max(1,Dist(Start,End)));
+                return new Point(middle.X+(int)Math.Round((End.Y-Start.Y)*factor),
+                    middle.Y-(int)Math.Round((End.X-Start.X)*factor));
+            }
+            set { BendOffset=new Point(value.X-Middle.X,value.Y-Middle.Y); }
+        }
+
+        PointF[] CurvePoints()
+        {
+            var points=new PointF[49];
+            var mid=Bend;
+            float cx=2*mid.X-(Start.X+End.X)*.5f,cy=2*mid.Y-(Start.Y+End.Y)*.5f;
+            for(int i=0;i<points.Length;i++)
+            {
+                float t=i/48f,u=1-t;
+                points[i]=new PointF(u*u*Start.X+2*u*t*cx+t*t*End.X,u*u*Start.Y+2*u*t*cy+t*t*End.Y);
+            }
+            return points;
+        }
+
+        GraphicsPath CurvePath(float scale)
+        {
+            var path=new GraphicsPath(FillMode.Winding);
+            double length=Dist(Start,End);
+            if(length<1)return path;
+            var points=CurvePoints();
+            float head=(float)Math.Min(ArrowSize*scale,length*.45);
+            int near=points.Length-2;
+            while(near>0 && Dist(Point.Round(points[near]),End)<head)near--;
+            float dx=End.X-points[near].X,dy=End.Y-points[near].Y;
+            double distance=Math.Max(.01,Math.Sqrt(dx*dx+dy*dy));
+            float ux=(float)(dx/distance),uy=(float)(dy/distance);
+            float x=End.X-head*ux,y=End.Y-head*uy;
+            var shaft=new PointF[near+2];
+            Array.Copy(points,shaft,near+1);
+            shaft[near+1]=new PointF(x,y);
+            path.AddLines(shaft);
+            using(var stroke=new Pen(Color,Math.Max(1,head/3)))
+            {
+                stroke.LineJoin=LineJoin.Round;
+                path.Widen(stroke);
+            }
+            path.AddPolygon(new[]{new PointF(x-uy*head/2,y+ux*head/2),new PointF(x+uy*head/2,y-ux*head/2),(PointF)End});
+            return path;
+        }
 
         internal string Measurement
         {
@@ -133,20 +187,25 @@ namespace QuickShot
         {
             double first=Dist(Start,point),last=Dist(End,point);
             double radius=Math.Min(Dist(Start,End)*.36,7*scale);
+            if(Mode==ArrowMode.Curve && Dist(Bend,point)<=7*scale && Dist(Bend,point)<Math.Min(first,last))return 104;
             if(Math.Min(first,last)>radius)return ShapeDragger.None;
             return first<last?100:101;
         }
 
         internal bool NearShaft(Point point,float scale)
         {
-            return DistToSegment(point,Start,End)<=Math.Max(3,4*scale);
+            if(Mode!=ArrowMode.Curve)return DistToSegment(point,Start,End)<=Math.Max(3,4*scale);
+            var points=CurvePoints();
+            for(int i=1;i<points.Length;i++)
+                if(DistToSegment(point,Point.Round(points[i-1]),Point.Round(points[i]))<=Math.Max(3,4*scale))return true;
+            return false;
         }
 
         internal void PaintEndpoints(Graphics g,float scale)
         {
             float radius=(float)Math.Min(4*scale,Math.Max(2,Dist(Start,End)*.22));
             using(var outline=new Pen(Theme.Blue,Math.Max(1,scale)))
-                foreach(var point in new[]{Start,End})
+                foreach(var point in Mode==ArrowMode.Curve?new[]{Start,End,Bend}:new[]{Start,End})
                 {
                     g.FillEllipse(Brushes.White,point.X-radius,point.Y-radius,2*radius,2*radius);
                     g.DrawEllipse(outline,point.X-radius,point.Y-radius,2*radius,2*radius);
@@ -155,6 +214,7 @@ namespace QuickShot
 
         GraphicsPath BuildPath(float scale)
         {
+            if(Mode==ArrowMode.Curve)return CurvePath(scale);
             float size = ArrowSize * scale;
             float sx = Start.X, sy = Start.Y, ex = End.X, ey = End.Y;
             double dx = ex - sx, dy = ey - sy;
@@ -238,6 +298,8 @@ namespace QuickShot
         internal override Rectangle GetBounds()
         {
             Rectangle r = NormRect(Start, End);
+            if(Mode==ArrowMode.Curve)
+                foreach(var point in CurvePoints())r=Rectangle.Union(r,new Rectangle(Point.Round(point),new Size(1,1)));
             r.Inflate(ArrowSize, ArrowSize);
             if(Mode==ArrowMode.Dimension)r.Inflate((int)(150*IconFont.Scale),(int)(24*IconFont.Scale));
             return r;
