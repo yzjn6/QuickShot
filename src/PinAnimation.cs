@@ -90,6 +90,7 @@ namespace QuickShot
             animation.DropDownItems.Add("冻结为当前帧",null,delegate {
                 pause.Checked=true;
                 Document.Freeze();
+                ReadPin();
                 animation.Visible=false;
             });
             menu.Items.Add(animation);

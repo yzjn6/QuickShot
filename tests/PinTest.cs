@@ -5,6 +5,52 @@ using System.IO;
 
 namespace QuickShot
 {
+    internal sealed partial class PinWindow
+    {
+        internal static bool CheckText()
+        {
+            var area=new Rectangle(60,60,300,160);
+            var doc=new PinDocument(new Bitmap(300,160),area,null,null);
+            doc.Recognized=new System.Collections.Generic.List<RecognizedLine> {
+                new RecognizedLine { Text="截图测试",Bounds=new Rectangle(40,20,80,20) }
+            };
+            using(var pin=new PinWindow(doc))
+            {
+                pin.Show();
+                pin.ReadPin();
+                foreach (double scale in new[]{.5,1,2})
+                {
+                    pin.ResizeAt(scale,Point.Empty);
+                    var start=pin.Location;
+                    var a=new MouseEventArgs(MouseButtons.Left,1,(int)(90*scale),(int)(30*scale),0);
+                    var b=new MouseEventArgs(MouseButtons.Left,1,(int)(70*scale),(int)(30*scale),0);
+                    pin.Capture=true;
+                    pin.OnMouseDown(a);
+                    pin.OnMouseMove(b);
+                    pin.OnMouseUp(b);
+                    pin.Capture=false;
+                    if (pin.firstLetter<0 || pin.letters.Range(pin.firstLetter,pin.lastLetter)!="图测" ||
+                        pin.Location!=start || !pin.ClientRectangle.Contains(pin.CopyBounds())) return false;
+                    using (var canvas=new Bitmap(pin.Width,pin.Height))
+                    {
+                        pin.DrawToBitmap(canvas,pin.ClientRectangle);
+                        if (canvas.GetPixel((int)(70*scale),(int)(30*scale)).B<40 ||
+                            doc.Image.GetPixel(70,30).A!=0) return false;
+                    }
+                }
+                pin.PassThrough=true;
+                if (pin.firstLetter>=0 || pin.PinHit(new Point(140,60),false)>=0) return false;
+                pin.PassThrough=false;
+                pin.Capture=true;
+                pin.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,140,60,0));
+                pin.Capture=false;
+                if (pin.firstLetter>=0 || pin.selectingLetters) return false;
+                pin.Close();
+            }
+            return true;
+        }
+    }
+
     internal sealed partial class CaptureForm
     {
         [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -13,6 +59,12 @@ namespace QuickShot
         [STAThread]
         static int Main()
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException+=delegate(object sender,System.Threading.ThreadExceptionEventArgs e) {
+                Console.Error.WriteLine(e.Exception.Message+e.Exception.StackTrace); Environment.Exit(91);
+            };
+            if (!PinWindow.CheckText()) return 32;
+            Console.WriteLine("pin text selection reverse, 50/100/200%, pass-through and capture loss ok");
             var area = new Rectangle(0,0,480,320);
             string folder = Path.Combine(Path.GetTempPath(), "QuickShot.Test." + Guid.NewGuid().ToString("N"));
             using (var workspace = new PinWorkspace())

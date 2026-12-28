@@ -11,6 +11,7 @@ namespace QuickShot
         internal Guid Id = Guid.NewGuid();
         internal bool Sensitive;
         internal string SourceText,SourceFile;
+        internal List<RecognizedLine> Recognized;
         internal string Group="默认";
         Bitmap still;
         internal PinAnimation Animation;
@@ -59,7 +60,7 @@ namespace QuickShot
             {
                 rendered = RenderResult();
                 if (_shapes.Count != 0) original = ApplyMask(_screen.Clone(crop, _screen.PixelFormat));
-                deliver(new PinDocument(rendered, _sel, original, _shapes));
+                deliver(new PinDocument(rendered, _sel, original, _shapes) { Recognized=ReadyText() });
                 RecordOutput(rendered, "贴图", null);
             }
             catch (Exception ex)
@@ -138,6 +139,7 @@ namespace QuickShot
         {
             Document = document;
             AttachAnimation();
+            AttachTextSelection();
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
@@ -200,6 +202,7 @@ namespace QuickShot
             set
             {
                 if (passThrough == value) return;
+                if (value) ResetPinSelection(false);
                 passThrough = value;
                 UpdateStyles();
                 if (value && !SetLayeredWindowAttributes(Handle, 0, (byte)Math.Round(Opacity * 255), 2))
@@ -247,12 +250,29 @@ namespace QuickShot
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button == MouseButtons.Left) drag = e.Location;
+            if (e.Button!=MouseButtons.Left) return;
+            drag=e.Location;
+            if (firstLetter>=0 && CopyBounds().Contains(e.Location)) { pressingCopy=true; return; }
+            firstLetter=(ModifierKeys&Keys.Alt)!=0 ? -1 : PinHit(e.Location,false);
+            lastLetter=firstLetter;
+            selectingLetters=firstLetter>=0;
+            copyCaption="复制文字";
+            Invalidate();
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (pressingCopy) return;
+            if (selectingLetters)
+            {
+                int end=PinHit(e.Location,true);
+                if (end>=0 && lastLetter!=end) { lastLetter=end; Invalidate(); }
+                return;
+            }
+            if (e.Button==MouseButtons.None)
+                Cursor=firstLetter>=0 && CopyBounds().Contains(e.Location) ? Cursors.Hand :
+                    PinHit(e.Location,false)>=0 && (ModifierKeys&Keys.Alt)==0 ? Cursors.IBeam : Cursors.Default;
             if (!Locked && Capture && e.Button == MouseButtons.Left)
                 Location = new Point(Left + e.X - drag.X, Top + e.Y - drag.Y);
         }
@@ -277,12 +297,14 @@ namespace QuickShot
                 e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 e.Graphics.DrawImage(Document.Image, ClientRectangle);
             }
+            PaintPinSelection(e.Graphics);
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing && !IsDisposed)
             {
+                ResetPinSelection(true);
                 if(animationClock!=null)animationClock.Dispose();
                 menu.Dispose();
                 if (!Retained) Document.Dispose();

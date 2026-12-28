@@ -89,6 +89,7 @@ namespace QuickShot
                 next.Sensitive = old.Sensitive;
                 next.SourceText = old.SourceText;
                 next.SourceFile = old.SourceFile;
+                ResetPinSelection(true);
                 Document = next;
                 old.Dispose();
                 Invalidate();

@@ -37,7 +37,7 @@ namespace QuickShot
                     var crop=_sel;
                     crop.Offset(-_vs.X,-_vs.Y);
                     var original=_shapes.Count==0 ? null : ApplyMask(_screen.Clone(crop,_screen.PixelFormat));
-                    var document=new PinDocument((Bitmap)image.Clone(),_sel,original,_shapes);
+                    var document=new PinDocument((Bitmap)image.Clone(),_sel,original,_shapes) { Recognized=ReadyText() };
                     try { Pin(document); }
                     catch { document.Dispose(); throw; }
                     break;
