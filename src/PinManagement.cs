@@ -26,7 +26,7 @@ namespace QuickShot
 
             internal void Apply(PinWindow window)
             {
-                window.ResizeAt(zoom, Point.Empty);
+                window.ResizeAt(zoom, Point.Empty,true);
                 var work = Screen.FromRectangle(bounds).WorkingArea;
                 window.Location = new Point(Math.Max(work.Left, Math.Min(bounds.Left, work.Right - window.Width)),
                     Math.Max(work.Top, Math.Min(bounds.Top, work.Bottom - window.Height)));

@@ -36,6 +36,7 @@ namespace QuickShot
 
         internal int LoadSession(string folder)
         {
+            pinView=PinViewOptions.Load(folder);
             storage = Path.Combine(folder, "pins");
             if (!File.Exists(Index)) return 0;
             var state = JsonFile.Read<Session>(Index);
@@ -48,7 +49,7 @@ namespace QuickShot
                 try
                 {
                     if (item == null || item.Id == Guid.Empty || item.Source == Guid.Empty ||
-                        !(item.Zoom >= 0.05 && item.Zoom <= 8 && item.Opacity >= 0.1 && item.Opacity <= 1))
+                        !(item.Zoom >= 1.0/32000 && item.Zoom <= 8 && item.Opacity >= 0.1 && item.Opacity <= 1))
                         throw new InvalidDataException();
                     var doc = ProjectFile.Read(SourceFile(item.Source));
                     if(item.Animated)
@@ -117,7 +118,7 @@ namespace QuickShot
 
         static void Position(PinWindow window, Placement item)
         {
-            window.ResizeAt(item.Zoom, Point.Empty);
+            window.ResizeAt(item.Zoom, Point.Empty,true);
             var screen = Screen.FromPoint(new Point(item.X, item.Y));
             foreach (var monitor in Screen.AllScreens)
                 if (monitor.DeviceName == item.Monitor) screen = monitor;
@@ -146,6 +147,10 @@ namespace QuickShot
                 toggle.Checked = RestoreEnabled;
             };
             menu.Add(toggle);
+            menu.Add("贴图操作…",null,delegate {
+                try { pinView.Edit(folder); }
+                catch(Exception ex) { MessageBox.Show(ex.Message,"无法保存贴图设置"); }
+            });
         }
     }
 }

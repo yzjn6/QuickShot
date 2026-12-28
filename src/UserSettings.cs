@@ -14,6 +14,7 @@ namespace QuickShot
         [DataMember] internal bool Floating,HasPosition;
         [DataMember] internal int FloatX,FloatY;
         [DataMember] internal GestureOptions Gestures { get; set; }
+        [DataMember] internal PinViewOptions PinView;
         [DataMember] internal SaveOptions Save { get; set; }
         [DataMember] internal Dictionary<string,string> Styles=new Dictionary<string,string>();
         [DataMember] internal Dictionary<string,string> KeysByAction=new Dictionary<string,string>();

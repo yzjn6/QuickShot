@@ -58,6 +58,7 @@ namespace QuickShot
                     case "截图包含贴图": terms="捕获 显示 隐藏"; break;
                     case "启动恢复未关闭贴图": terms="会话 隐私 开机"; break;
                     case "敏感模式（本次运行不记录历史）": terms="隐私 禁用历史"; break;
+                    case "贴图操作…": terms="缩放 范围 双击 透明度 滚轮 适应屏幕"; break;
                     case "贴图管理…": terms="分组 排列 对齐"; break;
                     case "历史记录": terms="隐私 清理 原图 保存"; break;
                     default: continue;

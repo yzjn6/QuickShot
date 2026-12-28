@@ -78,6 +78,22 @@ namespace QuickShot
                 using (var original=new Bitmap(path))
                     if (original.Size!=new Size(80,40) || original.GetPixel(7,8).ToArgb()!=Color.Coral.ToArgb()) return 33;
                 File.Delete(path);
+                UserSettings.Update(folder,s=>s.PinView=new PinViewOptions {
+                    MinPercent=50, MaxPercent=150, ShiftOpacity=true, FitOnDoubleClick=true });
+                savePin.ViewOptions=PinViewOptions.Load(folder);
+                savePin.ResizeAt(5,Point.Empty);
+                if (savePin.Zoom!=1.5 || !savePin.ViewOptions.FitOnDoubleClick) return 34;
+                savePin.AdjustWheel(120,Point.Empty,Keys.Shift);
+                if (Math.Abs(savePin.Opacity-.55)>.01 || savePin.Zoom!=1.5) return 35;
+                savePin.ResizeAt(.2,Point.Empty);
+                if (savePin.Zoom!=.5) return 36;
+                savePin.FitPin(new Rectangle(-210,20,100,80));
+                if (savePin.Bounds!=new Rectangle(-210,35,100,50))return 37;
+                savePin.Locked=true;
+                savePin.FitPin(new Rectangle(0,0,40,20));
+                if (savePin.Left!=-210 || savePin.Zoom!=1.25) return 38;
+                UserSettings.Update(folder,s=>s.PinView=null);
+                Console.WriteLine("pin preferences, wheel modifier, fit, negative origin and lock ok");
             }
             Console.WriteLine("pin quick save ignores zoom and opacity ok");
             using (var workspace = new PinWorkspace())

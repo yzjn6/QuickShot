@@ -79,6 +79,7 @@ namespace QuickShot
         readonly List<PinWindow> windows = new List<PinWindow>();
         internal int Count { get { return windows.Count; } }
 
+        PinViewOptions pinView=new PinViewOptions();
         internal void Add(PinDocument document)
         {
             if (IsSensitive != null && IsSensitive()) document.Sensitive = true;
@@ -87,7 +88,7 @@ namespace QuickShot
 
         void Open(PinDocument document, ClosedPin previous, Placement placement = null)
         {
-            var window = new PinWindow(document,storage==null ? null : System.IO.Path.GetDirectoryName(storage));
+            var window = new PinWindow(document,storage==null ? null : System.IO.Path.GetDirectoryName(storage)) { ViewOptions=pinView };
             window.FormClosed += delegate {
                 windows.Remove(window);
                 if (!disposing && !window.DestroyPermanently) Remember(window);
@@ -210,6 +211,7 @@ namespace QuickShot
             menu.Items.Add("快速保存"+frame,null,delegate { SavePin(true); });
             menu.Items.Add("另存"+frame+"为…",null,delegate { SavePin(false); });
             menu.Items.Add("恢复原尺寸", null, delegate { ResizeAt(1, Point.Empty); });
+            AttachViewMenu();
             menu.Items.Add(top);
             menu.Items.Add(freeze);
             menu.Items.Add("鼠标穿透（从托盘解除）", null, delegate { PassThrough = true; });
@@ -264,10 +266,11 @@ namespace QuickShot
 
         protected override bool ShowWithoutActivation { get { return true; } }
 
-        internal void ResizeAt(double scale, Point anchor)
+        internal void ResizeAt(double scale, Point anchor,bool exact=false)
         {
             if (Locked) return;
-            scale = Math.Max(0.05, Math.Min(8, scale));
+            if (!exact) scale=Math.Max(ViewOptions.MinPercent/100.0,Math.Min(ViewOptions.MaxPercent/100.0,scale));
+            scale=Math.Max(1.0/32000,Math.Min(8,scale));
             var image = Document.Image;
             int w = Math.Max(1, (int)Math.Round(image.Width * scale));
             int h = Math.Max(1, (int)Math.Round(image.Height * scale));
@@ -310,14 +313,14 @@ namespace QuickShot
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
-            if ((ModifierKeys & Keys.Control) != 0)
-                Opacity = Math.Max(0.1, Math.Min(1, Opacity + e.Delta / 1200.0));
-            else ResizeAt(Zoom * Math.Pow(1.12, e.Delta / 120.0), e.Location);
+            AdjustWheel(e.Delta,e.Location,ModifierKeys);
         }
 
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left) ResizeAt(1, e.Location);
+            if (e.Button!=MouseButtons.Left || pressingCopy) return;
+            if (ViewOptions.FitOnDoubleClick) FitPin(Screen.FromRectangle(Bounds).WorkingArea);
+            else ResizeAt(1,e.Location);
         }
 
         protected override void OnPaint(PaintEventArgs e)
