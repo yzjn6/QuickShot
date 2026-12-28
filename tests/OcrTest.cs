@@ -121,6 +121,38 @@ namespace QuickShot
             }
         }
 
+        internal static bool CorrectedGrid()
+        {
+            using(var bitmap=new Bitmap(320,160))
+            using(var view=new OcrWindow(bitmap,false))
+            {
+                using(var g=Graphics.FromImage(bitmap))
+                {
+                    g.Clear(Color.White);
+                    for(int i=0;i<=2;i++)
+                    {
+                        g.DrawLine(Pens.Black,10+i*140,10,10+i*140,130);
+                        g.DrawLine(Pens.Black,10,10+i*60,290,10+i*60);
+                    }
+                }
+                var line=new RecognizedLine { Text="O012",Bounds=new Rectangle(20,20,64,20),
+                    Words=new System.Collections.Generic.List<RecognizedLine>() };
+                for(int i=0;i<4;i++)line.Words.Add(new RecognizedLine {
+                    Text=line.Text.Substring(i,1),Bounds=new Rectangle(20+i*16,20,16,20) });
+                view.lines.Add(line);
+                view.displayed=TextLayout.Rows(view.lines);
+                view.selectionMap=new ImageText(view.lines);
+                view.output.Text=line.Text;
+                view.FindCandidates();
+                view.output.Select(0,1);
+                view.output.SelectedText="0";
+                var fixedLines=view.CorrectedLines();
+                return view.synchronized && line.Text=="O012" && line.Words[0].Text=="O" &&
+                    TableLayout.Grids(bitmap,fixedLines)[0].Values[0,0]=="0012" &&
+                    DocumentMarkdown.Read(bitmap,fixedLines).Contains("| 0012 |");
+            }
+        }
+
         internal bool VerifyPreview()
         {
             if (!synchronized || displayed.Count<2) return false;
@@ -132,11 +164,23 @@ namespace QuickShot
             PreviewMove(preview,left);
             PreviewUp(preview,left);
             if (output.SelectedText!="图测") return false;
+            output.SelectedText="屏验";
+            PreviewDown(preview,left);
+            PreviewUp(preview,right);
+            if(!synchronized || output.SelectedText!="屏验" ||
+               !CorrectedLines().Exists(line=>line.Text.Contains("屏验")) ||
+               lines.Exists(line=>line.Text.Contains("屏验")))return false;
+            output.SelectedText="图测";
             PreviewDown(preview,new MouseEventArgs(MouseButtons.Left,2,left.X,left.Y,0));
             if (output.SelectedText!="截图测试") return false;
             output.SelectedText="截图测试修改";
             PreviewDown(preview,left);
-            return output.SelectedText=="截图测试修改" && anchor<0;
+            if(output.SelectedText!="截图测试修改" || anchor>=0)return false;
+            output.Select(0,0);
+            output.SelectedText="新增行\n";
+            output.Select(0,0);
+            PreviewDown(preview,left);
+            return output.SelectionLength==0 && !matchingRows;
         }
     }
 
@@ -149,6 +193,8 @@ namespace QuickShot
             Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){
                 Console.Error.WriteLine(e.Exception); Environment.Exit(91);
             };
+            if(!OcrWindow.CorrectedGrid())return 13;
+            Console.WriteLine("OCR correction flows into both table and document without modifying the shared result");
             using (var wide=new Bitmap(2400,160))
             {
                 int part=0;

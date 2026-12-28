@@ -140,7 +140,7 @@ namespace QuickShot
                 }
                 bool copied=window.ShowDialog(owner)==DialogResult.OK;
                 recognized=window.lines.Count>0;
-                if (recognized && index!=null) index(string.Join("\n",window.lines.ConvertAll(line=>line.Text)));
+                if (recognized && index!=null) index(window.output.Text);
                 return copied;
             }
         }
@@ -149,6 +149,10 @@ namespace QuickShot
         {
             if(cancel!=null)return;
             if((long)image.Width*image.Height>32000000) { status.Text="请框选较小的识别范围。"; return; }
+            if(!synchronized && previousText!=recognizedText &&
+                MessageBox.Show(this,"增删内容后无法逐字匹配原图。继续用原始识别结果分析版面吗？当前校对文字仍会保留。",
+                    "版面分析",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+            var input=CorrectedLines();
             var previous=status.Text;
             cancel=new CancellationTokenSource();
             var token=cancel.Token;
@@ -162,11 +166,11 @@ namespace QuickShot
                 List<TableLayout> grids=null;
                 using(var snapshot=(Bitmap)image.Clone())
                     await Task.Run(delegate {
-                        if(document)markdown=DocumentMarkdown.Read(snapshot,lines,pictures,token);
+                        if(document)markdown=DocumentMarkdown.Read(snapshot,input,pictures,token);
                         else
                         {
-                            grids=TableLayout.Grids(snapshot,lines,null,token);
-                            if(grids.Count==0)grids.Add(TableLayout.Read(snapshot,lines,token));
+                            grids=TableLayout.Grids(snapshot,input,null,token);
+                            if(grids.Count==0)grids.Add(TableLayout.Read(snapshot,input,token));
                         }
                     },token);
                 token.ThrowIfCancellationRequested();
@@ -189,6 +193,8 @@ namespace QuickShot
         async void Start()
         {
             if (cancel != null || language.SelectedIndex < 0) return;
+            if(previousText!=recognizedText && MessageBox.Show(this,"重新识别将替换校对过的文字，继续吗？",
+                "重新识别",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
             string tag = language.Text;
             cancel = new CancellationTokenSource();
             var token = cancel.Token;
@@ -259,6 +265,7 @@ namespace QuickShot
                 selectionMap.HighlightOffsets(e.Graphics,output.SelectionStart,output.SelectionLength,Box);
                 return;
             }
+            if(!matchingRows)return;
             string text=output.Text;
             int first=0,last=0;
             for (int i=0;i<Math.Min(text.Length,output.SelectionStart+output.SelectionLength-1);i++)
@@ -319,6 +326,7 @@ namespace QuickShot
 
         void SelectLine(object sender, MouseEventArgs e)
         {
+            if(!matchingRows)return;
             for (int i=0; i<displayed.Count; i++)
             {
                 if (!Box(displayed[i].Bounds).Contains(e.Location)) continue;

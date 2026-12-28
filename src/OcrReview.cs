@@ -13,7 +13,63 @@ namespace QuickShot
             internal Rectangle Box;
         }
         readonly List<Candidate> uncertain=new List<Candidate>();
-        string previousText="";
+        string previousText="",recognizedText="";
+        bool matchingRows=true;
+        readonly Dictionary<RecognizedLine,int> locations=new Dictionary<RecognizedLine,int>();
+
+        // The capture and pinned-image windows may still own these detections.
+        // Project corrections onto copies only when the original positions are unambiguous.
+        List<RecognizedLine> CorrectedLines()
+        {
+            if(!synchronized || previousText==recognizedText)return lines;
+            var result=new List<RecognizedLine>();
+            foreach(var line in lines)
+            {
+                var parts=line.Words;
+                if(parts==null || parts.Count==0)
+                {
+                    result.Add(CorrectedWord(line));
+                    continue;
+                }
+                var copy=new RecognizedLine { Text=line.Text,Bounds=line.Bounds,
+                    Words=new List<RecognizedLine>(),Confidence=line.Confidence };
+                var text=new System.Text.StringBuilder(line.Text);
+                int offset=0;
+                foreach(var part in parts)
+                {
+                    var word=CorrectedWord(part);
+                    int at=line.Text.IndexOf(part.Text,offset,StringComparison.Ordinal);
+                    if(at<0) { copy.Words=null; break; }
+                    for(int i=0;i<word.Text.Length;i++)text[at+i]=word.Text[i];
+                    copy.Words.Add(word);
+                    offset=at+word.Text.Length;
+                }
+                if(copy.Words!=null)copy.Text=text.ToString();
+                result.Add(copy);
+            }
+            return result;
+        }
+
+        RecognizedLine CorrectedWord(RecognizedLine word)
+        {
+            int at;
+            if(!locations.TryGetValue(word,out at) || at+word.Text.Length>previousText.Length)return word;
+            string updated=previousText.Substring(at,word.Text.Length);
+            return new RecognizedLine { Bounds=word.Bounds,Text=updated,
+                Confidence=updated==word.Text?word.Confidence:null };
+        }
+
+        bool Compatible(string updated)
+        {
+            if(recognizedText.Length!=updated.Length)return false;
+            for(int i=0;i<updated.Length;i++)
+            {
+                if(updated[i]==recognizedText[i])continue;
+                if(char.IsWhiteSpace(updated[i]) || char.IsWhiteSpace(recognizedText[i]) ||
+                    char.IsSurrogate(updated[i]) || char.IsSurrogate(recognizedText[i]))return false;
+            }
+            return true;
+        }
         Button review;
 
         void RefreshReview()
@@ -26,7 +82,9 @@ namespace QuickShot
         void FindCandidates()
         {
             uncertain.Clear();
-            previousText=output.Text;
+            locations.Clear();
+            matchingRows=true;
+            recognizedText=previousText=output.Text;
             int offset=0;
             foreach (var row in displayed)
             {
@@ -35,6 +93,7 @@ namespace QuickShot
                 {
                     int at=row.Text.IndexOf(part.Text,index,StringComparison.Ordinal);
                     if (at<0) continue;
+                    locations[part]=offset+at;
                     if (part.Confidence.HasValue && part.Confidence.Value<.8 &&
                         !string.IsNullOrWhiteSpace(part.Text))
                         uncertain.Add(new Candidate { Start=offset+at,Length=part.Text.Length,Box=part.Bounds });
@@ -47,9 +106,15 @@ namespace QuickShot
 
         void TextEdited(object sender,EventArgs e)
         {
-            synchronized=false;
-            if (uncertain.Count==0) return;
             string updated=output.Text;
+            synchronized=selectionMap!=null && Compatible(updated);
+            matchingRows=synchronized || updated.Split('\n').Length==displayed.Count;
+            if (uncertain.Count==0)
+            {
+                previousText=updated;
+                preview.Invalidate();
+                return;
+            }
             int same=0,tail=0;
             while (same<previousText.Length && same<updated.Length && previousText[same]==updated[same]) same++;
             while (tail<previousText.Length-same && tail<updated.Length-same &&
