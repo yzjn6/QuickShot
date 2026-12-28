@@ -242,6 +242,9 @@ namespace QuickShot
                 active.LivePin = pins.AddLive;
                 active.History = history;
                 active.Archive = archive;
+                active.RecordingSaved=delegate(string path) {
+                    if (!stopping) tray.ShowBalloonTip(3000,"录屏已保存",path,ToolTipIcon.Info);
+                };
                 active.HistoryFailed = delegate { tray.ShowBalloonTip(3000, "截图操作已完成", "无法写入历史记录。", ToolTipIcon.Warning); };
                 active.FormClosed += delegate {
                     active = null;

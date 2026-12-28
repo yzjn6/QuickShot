@@ -183,7 +183,29 @@ namespace QuickShot
             }
         }
 
-        Bitmap Cover(string path)
+        internal static string QuickPath(string settingsFolder,string ext,DateTime now)
+        {
+            string directory=ImageFiles.QuickDirectory(settingsFolder);
+            if (!Path.IsPathRooted(directory)) throw new IOException("请选择完整的快速保存路径。");
+            Directory.CreateDirectory(directory);
+            string stem="QuickShot_"+now.ToString("yyyyMMdd_HHmmss");
+            for (int index=0;index<10000;index++)
+            {
+                string path=Path.Combine(directory,stem+(index==0?"":"_"+index)+ext);
+                if (!File.Exists(path) && !Directory.Exists(path)) return path;
+            }
+            throw new IOException("重名文件过多，请更换快速保存目录。");
+        }
+
+        internal static async Task RecordExport(HistoryStore history,MediaTool tool,string path,double seconds)
+        {
+            if (history==null || !history.CanRecord) return;
+            var cover=await Task.Run(delegate { return Cover(tool,path); });
+            using (var doc=new PinDocument(cover,new Rectangle(Point.Empty,cover.Size),null,null))
+                history.Record(doc,"录屏 · "+Path.GetExtension(path).TrimStart('.').ToUpperInvariant()+" · "+seconds.ToString("0.0")+" 秒",path);
+        }
+
+        static Bitmap Cover(MediaTool tool,string path)
         {
             // Decode from the trimmed export. The preview cursor can be outside the selected range.
             using (var timeout=new CancellationTokenSource(8000))
@@ -214,10 +236,7 @@ namespace QuickShot
             {
                 if (quick)
                 {
-                    string folder=ImageFiles.QuickDirectory(settingsFolder);
-                    Directory.CreateDirectory(folder);
-                    path=Path.Combine(folder,name+ext);
-                    for (int i=1; File.Exists(path); i++) path=Path.Combine(folder,name+"_"+i+ext);
+                    path=QuickPath(settingsFolder,ext,DateTime.Now);
                 }
                 else
                 {
@@ -243,9 +262,7 @@ namespace QuickShot
                     cancel.Visible=false;
                     try
                     {
-                        using (var cover=await Task.Run(delegate { return Cover(path); }))
-                        using (var doc=new PinDocument(cover,new Rectangle(Point.Empty,cover.Size),null,null))
-                            History.Record(doc,"录屏 · "+format.Text+" · "+(to-from).ToString("0.0")+" 秒",path);
+                        await RecordExport(History,tool,path,to-from);
                     }
                     catch (Exception) { status.Text="文件已保存，未能写入历史记录  "+path; }
                 }

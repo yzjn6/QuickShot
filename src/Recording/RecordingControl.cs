@@ -10,9 +10,10 @@ namespace QuickShot
     internal sealed partial class CaptureForm
     {
         RecordingControl recorder;
+        internal Action<string> RecordingSaved;
         internal bool Recording { get { return recorder!=null; } }
 
-        void BeginRecording()
+        void BeginRecording(bool quick=false)
         {
             if (recorder!=null || GestureBusy || !_selected || _returnPng || applyEdit!=null) return;
             if (_sel.Width<16 || _sel.Height<16 || (long)_sel.Width*_sel.Height>9000000)
@@ -20,21 +21,18 @@ namespace QuickShot
                 MessageBox.Show(this,"请选择至少 16 × 16 且不超过 900 万像素的区域。","录屏");
                 return;
             }
-            if (_shapes.Count>0 || _textBox!=null)
-            {
-                MessageBox.Show(this,"录制将采集原窗口，请先保存或撤销已有标注。","录屏");
-                return;
-            }
+            if (_textBox!=null) CommitText();
             try
             {
                 var tool=MediaTool.Choose(this,_folder);
                 if (tool==null) return;
-                recorder=new RecordingControl(tool,_sel,_folder) { History=History!=null && History.CanRecord ? History : null };
+                recorder=new RecordingControl(tool,_sel,_folder,quick) { History=History!=null && History.CanRecord ? History : null };
                 recorder.FormClosed+=delegate {
                     bool recorded=recorder.Recorded;
+                    if (recorder.SavedPath!=null && RecordingSaved!=null) RecordingSaved(recorder.SavedPath);
                     recorder=null;
                     if (IsDisposed || Disposing) return;
-                    if (recorded) Quit();
+                    if (recorded && !HasAnnotationChanges) Quit();
                     else { Show(); Activate(); }
                 };
                 Hide();
@@ -68,9 +66,12 @@ namespace QuickShot
         readonly System.Diagnostics.Stopwatch countdown=new System.Diagnostics.Stopwatch();
         RecordingSession session;
         bool busy, done;
+        readonly CheckBox direct=new CheckBox { Text="停止即存 MP4",AutoSize=true };
+        System.Threading.CancellationTokenSource exporting;
+        internal string SavedPath { get; private set; }
         internal bool Recorded { get { return session!=null && session.Duration>0; } }
 
-        internal RecordingControl(MediaTool tool,Rectangle area,string folder)
+        internal RecordingControl(MediaTool tool,Rectangle area,string folder,bool quick=false)
         {
             this.tool=tool;
             this.area=area;
@@ -91,7 +92,9 @@ namespace QuickShot
             fps.SelectedIndex=1;
             row.Controls.AddRange(new Control[]{fps,pointer,start,stop});
             var audio=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=32,Padding=new Padding(4,0,4,0) };
-            audio.Controls.AddRange(new Control[]{mic,system});
+            audio.Controls.AddRange(new Control[]{mic,system,direct});
+            direct.Checked=quick;
+            direct.CheckedChanged+=delegate { Text=direct.Checked?"快速录制 · 停止后保存 MP4":"录屏 · 停止后预览"; };
             EventHandler describe=delegate { status.Text=(mic.Checked || system.Checked) ? "仅 MP4 保留所选音频 · 预览静音" : "无声录制 · 受保护内容可能无法捕获"; };
             mic.CheckedChanged+=describe;
             system.CheckedChanged+=describe;
@@ -105,12 +108,14 @@ namespace QuickShot
                 SystemEvents.SessionSwitch+=SessionChanged;
                 SystemEvents.PowerModeChanged+=PowerChanged;
                 SystemEvents.DisplaySettingsChanged+=LayoutChanged;
+                if (quick) BeginInvoke(new Action(delegate { if (!IsDisposed && session==null && !countdown.IsRunning) start.PerformClick(); }));
             };
             start.Click+=delegate {
                 if (session==null)
                 {
                     if (Bounds.IntersectsWith(area)) { status.Text="请将控制条移出选区"; return; }
                     start.Enabled=fps.Enabled=pointer.Enabled=mic.Enabled=system.Enabled=false;
+                    Text=direct.Checked?"快速录制 · 停止后保存 MP4":"录屏 · 停止后预览";
                     countdown.Restart();
                     timer.Start();
                     status.Text="3 秒后开始";
@@ -118,7 +123,11 @@ namespace QuickShot
                 else if (session.Running) FinishPart(false,null);
                 else Resume();
             };
-            stop.Click+=delegate { if (session==null) Close(); else FinishPart(true,null); };
+            stop.Click+=delegate {
+                if (exporting!=null) exporting.Cancel();
+                else if (session==null) Close();
+                else FinishPart(true,null);
+            };
             timer.Tick+=delegate {
                 try
                 {
@@ -143,7 +152,8 @@ namespace QuickShot
             FormClosing+=delegate(object sender,FormClosingEventArgs e) {
                 if (done || session==null) return;
                 e.Cancel=true;
-                if (!busy) FinishPart(true,null);
+                if (exporting!=null) exporting.Cancel();
+                else if (!busy) FinishPart(true,null);
             };
         }
 
@@ -187,6 +197,42 @@ namespace QuickShot
         }
         void LayoutChanged(object sender,EventArgs e) { Interrupt("屏幕布局已更改，请结束本次录制"); }
 
+        async Task<bool> SaveDirect()
+        {
+            status.Text="正在保存 MP4…";
+            direct.Enabled=false;
+            stop.Text="取消导出";
+            stop.Enabled=true;
+            exporting=new System.Threading.CancellationTokenSource();
+            try
+            {
+                string path=RecordingPreview.QuickPath(folder,".mp4",DateTime.Now);
+                int rate=fps.SelectedIndex==0?15:30;
+                var token=exporting.Token;
+                await Task.Run(delegate { tool.Export(session.Playlist,path,0,session.Duration,rate,128,80,session.HasAudio,false,token); });
+                SavedPath=path;
+                stop.Enabled=false;
+                status.Text="已保存到 "+path;
+                try { await RecordingPreview.RecordExport(History,tool,path,session.Duration); }
+                catch (Exception) { status.Text="文件已保存，未能写入历史记录"; }
+                return true;
+            }
+            catch (OperationCanceledException) { return false; }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this,ex.Message+"\n录制片段已保留，请在预览中另存。","快速保存失败");
+                return false;
+            }
+            finally
+            {
+                exporting.Dispose();
+                exporting=null;
+                stop.Enabled=false;
+                direct.Enabled=true;
+                stop.Text="停止";
+            }
+        }
+
         async void FinishPart(bool final,string reason)
         {
             if (busy || done) return;
@@ -207,6 +253,13 @@ namespace QuickShot
                 border.Hide();
                 if (session.Playlist!=null)
                 {
+                    if (direct.Checked && reason==null && await SaveDirect())
+                    {
+                        session.Discard();
+                        done=true;
+                        Close();
+                        return;
+                    }
                     Hide();
                     using (var preview=new RecordingPreview(tool,session.Playlist,session.Duration,folder,session.HasAudio))
                     {

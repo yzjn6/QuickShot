@@ -1,8 +1,11 @@
 import pathlib, subprocess, sys, tempfile
 tool, test = sys.argv[1:]
-with tempfile.TemporaryDirectory(prefix="QuickShot_Live_") as folder:
-    subprocess.run([test,tool,folder],check=True,timeout=35)
+for mode in ("preview", "quick"):
+  with tempfile.TemporaryDirectory(prefix="QuickShot_Live_") as folder:
+    subprocess.run([test,tool,folder,mode],check=True,timeout=35)
     path, = pathlib.Path(folder).glob("QuickShot_*.mp4")
+    audio=subprocess.run([tool,"-v","error","-i",str(path),"-map","0:a:0","-f","null","-"],capture_output=True,timeout=10)
+    assert audio.returncode and b"matches no streams" in audio.stderr, audio.stderr
     frames=subprocess.check_output([tool,"-v","error","-i",str(path),"-pix_fmt","rgb24","-f","rawvideo","-"],timeout=10)
     stride=402*252*3
     assert len(frames)%stride==0 and len(frames)>=60*stride, len(frames)

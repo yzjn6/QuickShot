@@ -30,13 +30,18 @@ namespace QuickShot
             Native.SetProcessDpiAwarenessContext(-4);
             var tool=new MediaTool(args[0]);
             var folder=args[1];
+            bool quick=args.Length>2 && args[2]=="quick";
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException+=delegate(object sender,System.Threading.ThreadExceptionEventArgs e) {
+                Console.Error.WriteLine(e.Exception.Message+e.Exception.StackTrace); Environment.Exit(91);
+            };
             File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
             var screen=Screen.PrimaryScreen.WorkingArea;
             var size=new Size(401,251);
             var area=new Rectangle(screen.Left+(screen.Width-size.Width)/2,screen.Top+(screen.Height-size.Height)/2,size.Width,size.Height);
             using (var source=new Form { FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,
                 Bounds=Rectangle.Inflate(area,10,10),ShowInTaskbar=false,TopMost=true,BackColor=Color.CornflowerBlue })
-            using (var controls=new RecordingControl(tool,area,folder))
+            using (var controls=new RecordingControl(tool,area,folder,quick))
             using (var timer=new Timer { Interval=150 })
             {
                 int stage=0,ticks=0;
@@ -45,7 +50,9 @@ namespace QuickShot
                 var start=(Button)row.Controls[2];
                 var stop=(Button)row.Controls[3];
                 var text=controls.Controls[2];
-                foreach (CheckBox audio in controls.Controls[1].Controls) if (audio.Checked) Environment.Exit(3);
+                for(int i=0;i<controls.Controls[1].Controls.Count;i++)
+                    if (((CheckBox)controls.Controls[1].Controls[i]).Checked!=(quick && i==2)) Environment.Exit(3);
+                controls.History=quick ? new HistoryStore(folder) : null;
                 source.Show();
                 source.Refresh();
                 controls.Shown+=delegate {
@@ -55,7 +62,7 @@ namespace QuickShot
                     source.Refresh();
                     CheckFixture(source,area);
                     timer.Start();
-                    start.PerformClick();
+                    if (!quick) start.PerformClick();
                 };
                 timer.Tick+=delegate {
                     if (stage<3) CheckFixture(source,area);
@@ -82,6 +89,7 @@ namespace QuickShot
                         {
                             var preview=form as RecordingPreview;
                             if (preview==null) continue;
+                            if (quick) Environment.Exit(5);
                             if (preview.Saved) { stage++; timer.Stop(); preview.Close(); return; }
                             if (!requested && ((PictureBox)preview.Controls[0]).Image!=null)
                             {
@@ -94,6 +102,13 @@ namespace QuickShot
                     }
                 };
                 Application.Run(controls);
+                if (quick)
+                {
+                    if (stage!=3 || !File.Exists(controls.SavedPath) || controls.History.Entries().Count!=1 ||
+                        RecordingDraft.Find(folder).Count!=0) Environment.Exit(6);
+                    Console.WriteLine("direct MP4 without preview, history and cleanup ok");
+                    return;
+                }
                 if (stage!=4) Environment.Exit(2);
                 Console.WriteLine("desktop recording: countdown, pause, resume, stop, preview, save ok");
             }

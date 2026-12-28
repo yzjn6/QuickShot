@@ -1142,7 +1142,7 @@ namespace QuickShot
             }
             if (_selected && _textBox == null && !GestureBusy)
             {
-                if (keyData == Keys.G && mask==null && !_returnPng && applyEdit == null) { BeginRecording(); return true; }
+                if ((keyData == Keys.G || keyData==(Keys.Shift|Keys.G)) && mask==null && !_returnPng && applyEdit == null) { BeginRecording(keyData!=Keys.G); return true; }
                 if (keyData == Keys.L && mask==null && !_returnPng && applyEdit == null) { BeginScroll(); return true; }
                 if (keyData == (Keys.Shift | Keys.C)) { Recognize(false); return true; }
                 if (keyData == (Keys.Control | Keys.Shift | Keys.C)) { Recognize(true); return true; }
@@ -1563,7 +1563,7 @@ namespace QuickShot
             bar.Controls.Add(_undoButton=MakeActionButton(Symbol.Undo, "撤销 (Ctrl+Z)", delegate { Undo(); }));
             bar.Controls.Add(_redoButton=MakeActionButton(Symbol.Redo, "重做 (Ctrl+Y)", delegate { Redo(); }));
             bar.Controls.Add(MakeSeparator(bs));
-            if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Record, "录屏 (G)", delegate { BeginRecording(); }));
+            if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Record, "录屏 (G)\n快速录制 MP4 (Shift+G)", delegate { BeginRecording((ModifierKeys&Keys.Shift)!=0); }));
             if (mask==null && !_returnPng && applyEdit == null) bar.Controls.Add(MakeActionButton(Symbol.Scroll, "纵向长截图 (L)\nShift + 单击横向截取 · 原标注单独保留", delegate { BeginScroll(); }));
             bar.Controls.Add(MakeActionButton(Symbol.Redact, "敏感内容遮挡", delegate {
                 using (var image=RenderResult())
