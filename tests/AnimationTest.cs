@@ -38,6 +38,7 @@ namespace QuickShot
                 menu[2].PerformClick();
                 string folder=Path.Combine(Path.GetTempPath(),"QuickShotAnimation-"+Guid.NewGuid().ToString("N"));
                 workspace.LoadSession(folder);
+                if (Directory.Exists(folder)) throw new InvalidOperationException("Reading default pin preferences must not create a profile.");
                 workspace.SetRestore(true);
                 using(var second=new PinWorkspace())
                 {

@@ -17,6 +17,7 @@ namespace QuickShot
         {
             try
             {
+                if (!System.IO.File.Exists(System.IO.Path.Combine(folder,"settings.json"))) return new PinViewOptions();
                 var view=UserSettings.Read(folder).PinView;
                 if (view!=null && view.MinPercent>=5 && view.MinPercent<=100 &&
                     view.MaxPercent>=100 && view.MaxPercent<=800) return view;
