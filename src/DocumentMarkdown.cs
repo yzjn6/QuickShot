@@ -90,12 +90,14 @@ namespace QuickShot
         internal static string Read(Bitmap image,List<RecognizedLine> source)
         {
             var lines=new List<RecognizedLine>(source);
-            var table=TableLayout.Read(image,source);
-            if(table.Ruled && table.Rows>=2 && table.Columns>=2)
+            var blocks=new Dictionary<RecognizedLine,string>();
+            foreach(var table in TableLayout.Grids(image,source))
             {
                 var area=table.Bounds(new Rectangle(0,0,table.Columns,table.Rows));
                 lines.RemoveAll(line=>area.Contains(line.Bounds.Left+line.Bounds.Width/2,line.Bounds.Top+line.Bounds.Height/2));
-                lines.Add(new RecognizedLine { Bounds=area,Text=null });
+                var block=new RecognizedLine { Bounds=area,Text=null };
+                blocks.Add(block,Table(table));
+                lines.Add(block);
             }
             lines.Sort((a,b)=>a.Bounds.Top==b.Bounds.Top ? a.Bounds.Left.CompareTo(b.Bounds.Left) :
                 a.Bounds.Top.CompareTo(b.Bounds.Top));
@@ -110,7 +112,7 @@ namespace QuickShot
             {
                 if(line.Text==null)
                 {
-                    output.AppendLine().AppendLine().Append(Table(table));
+                    output.AppendLine().AppendLine().Append(blocks[line]);
                     paragraph=list=false;
                     continue;
                 }

@@ -41,6 +41,27 @@ namespace QuickShot
                 if(!ordered.StartsWith("# 跨栏标题") || !ordered.Contains("左0左1左2"+Environment.NewLine+
                     Environment.NewLine+"右0右1右2") || !ordered.Trim().EndsWith("跨栏结尾"))return 6;
                 Console.WriteLine("two columns with offset rows and spanning heading/footer ok");
+                using(var grids=new Bitmap(500,700))
+                {
+                    using(var g=Graphics.FromImage(grids))
+                    {
+                        g.Clear(Color.White);
+                        foreach(int top in new[]{30,480})
+                        {
+                            for(int i=0;i<3;i++)
+                            {
+                                g.DrawLine(Pens.Black,20+i*130,top,20+i*130,top+100);
+                                g.DrawLine(Pens.Black,20,top+i*50,280,top+i*50);
+                            }
+                        }
+                    }
+                    var page=DocumentMarkdown.Read(grids,new List<RecognizedLine>{
+                        Line("第一表",40,20),Line("表间说明",220,20),Line("第二表",490,20)});
+                    if(page.Split(new[]{"| --- | --- |"},StringSplitOptions.None).Length!=3 ||
+                        page.IndexOf("第一表")<0 || page.IndexOf("表间说明")<=page.IndexOf("第一表") ||
+                        page.IndexOf("第二表")<=page.IndexOf("表间说明"))return 7;
+                    Console.WriteLine("two isolated grids and intervening prose ok");
+                }
                 string path=Path.GetTempFileName();
                 try
                 {

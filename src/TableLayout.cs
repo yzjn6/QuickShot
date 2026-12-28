@@ -140,11 +140,83 @@ namespace QuickShot
             return edges;
         }
 
-        internal static TableLayout Read(Bitmap image,List<RecognizedLine> lines)
+        // Start at long horizontal strokes, then follow connected borders.
+        // The temporary marks are removed before measuring merged cells.
+        static List<Rectangle> Regions(byte[] ink,int w,int h)
+        {
+            var boxes=new List<Rectangle>();
+            var queue=new Queue<int>();
+            for(int y=0;y<h;y++)
+            {
+                int run=0;
+                for(int x=0;x<w;x++)
+                {
+                    int seed=y*w+x;
+                    run=ink[seed]==1 ? run+1 : 0;
+                    if(run!=24)continue;
+                    int l=x,t=y,r=x,b=y;
+                    ink[seed]=2;
+                    queue.Enqueue(seed);
+                    while(queue.Count>0)
+                    {
+                        int at=queue.Dequeue(),cx=at%w,cy=at/w;
+                        l=Math.Min(l,cx); r=Math.Max(r,cx);
+                        t=Math.Min(t,cy); b=Math.Max(b,cy);
+                        if(cx>0) Visit(queue,ink,at-1);
+                        if(cx+1<w) Visit(queue,ink,at+1);
+                        if(cy>0) Visit(queue,ink,at-w);
+                        if(cy+1<h) Visit(queue,ink,at+w);
+                    }
+                    if(r-l>=24 && b-t>=24)boxes.Add(Rectangle.FromLTRB(l,t,r+1,b+1));
+                }
+            }
+            for(int i=0;i<ink.Length;i++)if(ink[i]==2)ink[i]=1;
+            boxes.Sort((a,b)=>a.Top==b.Top?a.Left.CompareTo(b.Left):a.Top.CompareTo(b.Top));
+            return boxes;
+        }
+
+        static void Visit(Queue<int> queue,byte[] ink,int at)
+        {
+            if(ink[at]!=1)return;
+            ink[at]=2;
+            queue.Enqueue(at);
+        }
+
+        internal static List<TableLayout> Grids(Bitmap image,List<RecognizedLine> lines)
+        {
+            var result=new List<TableLayout>();
+            var ink=Ink(image);
+            long budget=ink.Length*2L;
+            foreach(var box in Regions(ink,image.Width,image.Height))
+            {
+                if(result.Exists(prev=>prev.Bounds(new Rectangle(0,0,prev.Columns,prev.Rows)).IntersectsWith(box)))continue;
+                budget-=(long)box.Width*box.Height;
+                if(budget<0 || result.Count>=64)break;
+                var crop=new byte[box.Width*box.Height];
+                for(int i=0;i<box.Height;i++)
+                    Buffer.BlockCopy(ink,(box.Top+i)*image.Width+box.Left,crop,i*box.Width,box.Width);
+                var x=Lines(crop,box.Width,box.Height,true);
+                var y=Lines(crop,box.Width,box.Height,false);
+                if(x.Count<3 || y.Count<3)continue;
+                var grid=new TableLayout(x.ConvertAll(v=>v+box.X),y.ConvertAll(v=>v+box.Y)) { Ruled=true };
+                grid.DetectMerges(ink,image.Width);
+                grid.Fill(Words(lines.FindAll(line=>line.Bounds.IntersectsWith(box))));
+                result.Add(grid);
+            }
+            return result;
+        }
+
+        static List<RecognizedLine> Words(List<RecognizedLine> lines)
         {
             var words=new List<RecognizedLine>();
             foreach(var line in lines)
                 if(line.Words!=null && line.Words.Count>0)words.AddRange(line.Words); else words.Add(line);
+            return words;
+        }
+
+        internal static TableLayout Read(Bitmap image,List<RecognizedLine> lines)
+        {
+            var words=Words(lines);
             var ink=Ink(image);
             var x=Lines(ink,image.Width,image.Height,true);
             var y=Lines(ink,image.Width,image.Height,false);
@@ -158,6 +230,15 @@ namespace QuickShot
             }
             var table=new TableLayout(x,y) { Ruled=ruled };
             if(ruled)table.DetectMerges(ink,image.Width);
+            table.Fill(words);
+            return table;
+        }
+
+        void Fill(List<RecognizedLine> words)
+        {
+            var table=this;
+            var x=X;
+            var y=Y;
             var cells=new Dictionary<Point,List<RecognizedLine>>();
             foreach(var word in words)
             {
@@ -183,7 +264,6 @@ namespace QuickShot
                 }
                 table.Values[cell.Key.Y,cell.Key.X]=string.Join(Environment.NewLine,parts);
             }
-            return table;
         }
     }
 }
