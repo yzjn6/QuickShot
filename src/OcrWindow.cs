@@ -60,12 +60,21 @@ namespace QuickShot
             Controls.Add(split);
             Controls.Add(status);
             Controls.Add(actions);
-            preview.Image = image;
+            preview.AccessibleDescription="滚轮缩放，按住右键平移，双击右键还原";
+            var hint=new ToolTip();
+            hint.SetToolTip(preview,preview.AccessibleDescription);
+            Disposed+=delegate { hint.Dispose(); };
+            preview.Paint+=delegate(object sender,PaintEventArgs e) {
+                var area=Box(new Rectangle(Point.Empty,image.Size));
+                if(area.Width>0 && area.Height>0)e.Graphics.DrawImage(image,area);
+            };
+            preview.MouseWheel+=PreviewWheel;
+            preview.Resize+=delegate { ClampPan(); preview.Invalidate(); };
             preview.Paint += Highlight;
             preview.MouseDown+=PreviewDown;
             preview.MouseMove+=PreviewMove;
             preview.MouseUp+=PreviewUp;
-            preview.MouseCaptureChanged+=delegate { if (!preview.Capture) anchor=-1; };
+            preview.MouseCaptureChanged+=delegate { if (!preview.Capture) { anchor=-1; panning=false; } };
             output.TextChanged+=TextEdited;
             actions.Controls.Add(language);
             run = Add("识别", delegate { if (cancel != null) cancel.Cancel(); else Start(); });
@@ -250,11 +259,38 @@ namespace QuickShot
             if (closing || copied) Close();
         }
 
+        float zoomFactor=1;
+        PointF pan;
+        Point previous;
+        bool panning;
+
+        void ClampPan()
+        {
+            var area=Box(new Rectangle(Point.Empty,image.Size));
+            float x=Math.Max(0,(area.Width-preview.Width)/2);
+            float y=Math.Max(0,(area.Height-preview.Height)/2);
+            pan=new PointF(Math.Max(-x,Math.Min(x,pan.X)),Math.Max(-y,Math.Min(y,pan.Y)));
+        }
+
+        void PreviewWheel(object sender,MouseEventArgs e)
+        {
+            if(panning || anchor>=0)return;
+            float next=Math.Max(1,Math.Min(16,zoomFactor*(float)Math.Pow(1.25,e.Delta/120.0)));
+            float ratio=next/zoomFactor;
+            pan.X=pan.X*ratio+(1-ratio)*(e.X-preview.Width/2f);
+            pan.Y=pan.Y*ratio+(1-ratio)*(e.Y-preview.Height/2f);
+            zoomFactor=next;
+            ClampPan();
+            preview.Invalidate();
+            var wheel=e as HandledMouseEventArgs;
+            if(wheel!=null)wheel.Handled=true;
+        }
+
         RectangleF Box(Rectangle bounds)
         {
-            float scale = Math.Min((float)preview.ClientSize.Width/image.Width,(float)preview.ClientSize.Height/image.Height);
-            return new RectangleF((preview.Width-image.Width*scale)/2 + bounds.X*scale,
-                (preview.Height-image.Height*scale)/2 + bounds.Y*scale, bounds.Width*scale, bounds.Height*scale);
+            float scale = zoomFactor*Math.Min((float)preview.ClientSize.Width/image.Width,(float)preview.ClientSize.Height/image.Height);
+            return new RectangleF(pan.X+(preview.Width-image.Width*scale)/2 + bounds.X*scale,
+                pan.Y+(preview.Height-image.Height*scale)/2 + bounds.Y*scale, bounds.Width*scale, bounds.Height*scale);
         }
 
         void Highlight(object sender, PaintEventArgs e)
@@ -296,7 +332,13 @@ namespace QuickShot
 
         void PreviewDown(object sender,MouseEventArgs e)
         {
-            if (e.Button!=MouseButtons.Left || cancel!=null) return;
+            if(e.Button==MouseButtons.Right && anchor<0)
+            {
+                if(e.Clicks>1) { zoomFactor=1; pan=PointF.Empty; preview.Invalidate(); }
+                else if(zoomFactor>1) { previous=e.Location; panning=true; preview.Capture=true; preview.Cursor=Cursors.SizeAll; }
+                return;
+            }
+            if (panning || e.Button!=MouseButtons.Left || cancel!=null) return;
             anchor=e.Clicks>1 ? -1 : Letter(e.Location,false);
             if (anchor<0) { SelectLine(sender,e); return; }
             preview.Capture=true;
@@ -305,6 +347,15 @@ namespace QuickShot
 
         void PreviewMove(object sender,MouseEventArgs e)
         {
+            if(panning)
+            {
+                pan.X+=e.X-previous.X;
+                pan.Y+=e.Y-previous.Y;
+                previous=e.Location;
+                ClampPan();
+                preview.Invalidate();
+                return;
+            }
             int end=Letter(e.Location,anchor>=0);
             preview.Cursor=end<0 ? Cursors.Default : Cursors.IBeam;
             if (end<0 || anchor<0) return;
@@ -317,6 +368,13 @@ namespace QuickShot
 
         void PreviewUp(object sender,MouseEventArgs e)
         {
+            if(panning && e.Button==MouseButtons.Right)
+            {
+                panning=false;
+                preview.Capture=false;
+                preview.Cursor=Cursors.Default;
+                return;
+            }
             if (anchor<0 || e.Button!=MouseButtons.Left) return;
             PreviewMove(sender,e);
             anchor=-1;

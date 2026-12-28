@@ -135,6 +135,14 @@ namespace QuickShot
             if (uncertain.Count==0) return;
             int after=output.SelectionStart+output.SelectionLength;
             var target=uncertain.Find(c=>c.Start>=after) ?? uncertain[0];
+            if(zoomFactor>1)
+            {
+                var area=Box(target.Box);
+                pan.X+=(preview.Width-area.Width)/2-area.X;
+                pan.Y+=(preview.Height-area.Height)/2-area.Y;
+                ClampPan();
+                preview.Invalidate();
+            }
             output.Select(target.Start,target.Length);
             output.ScrollToCaret();
             output.Focus();

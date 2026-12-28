@@ -146,6 +146,22 @@ namespace QuickShot
                 view.FindCandidates();
                 view.output.Select(0,1);
                 view.output.SelectedText="0";
+                view.preview.Dock=DockStyle.None;
+                view.preview.Size=new Size(320,160);
+                view.PreviewWheel(null,new MouseEventArgs(MouseButtons.None,0,44,30,480));
+                if(view.zoomFactor<=2 || view.Letter(new Point(44,30),false)!=1)return false;
+                view.PreviewDown(null,new MouseEventArgs(MouseButtons.Right,1,44,30,0));
+                var move=new MouseEventArgs(MouseButtons.Right,1,24,20,0);
+                view.PreviewMove(null,move);
+                view.PreviewUp(null,move);
+                if(view.Letter(new Point(24,20),false)!=1)return false;
+                var start=new MouseEventArgs(MouseButtons.Left,1,24,20,0);
+                var end=new MouseEventArgs(MouseButtons.Left,1,102,20,0);
+                view.PreviewDown(null,start);
+                view.PreviewUp(null,end);
+                if(view.output.SelectedText!="012")return false;
+                view.PreviewDown(null,new MouseEventArgs(MouseButtons.Right,2,24,20,0));
+                if(view.zoomFactor!=1 || view.pan!=PointF.Empty)return false;
                 var fixedLines=view.CorrectedLines();
                 return view.synchronized && line.Text=="O012" && line.Words[0].Text=="O" &&
                     TableLayout.Grids(bitmap,fixedLines)[0].Values[0,0]=="0012" &&
