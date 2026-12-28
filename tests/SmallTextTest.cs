@@ -30,6 +30,25 @@ namespace QuickShot
                     }
                     if (Measure(bmp,labels,ScreenOcr.Auto)<9) return 5;
                 }
+                using (var trace=new Bitmap(760,155))
+                using (var draw=Graphics.FromImage(trace))
+                using (var mono=new Font("Consolas",17,GraphicsUnit.Pixel))
+                {
+                    draw.Clear(Color.FromArgb(30,30,30));
+                    draw.TextRenderingHint=TextRenderingHint.ClearTypeGridFit;
+                    string[] stack={"System.InvalidOperationException: Cannot create handle",
+                        "at QuickShot.Editor.Close()","at QuickShot.Program.Main(String[] args)"};
+                    for (int i=0;i<stack.Length;i++)
+                        draw.DrawString(stack[i],mono,Brushes.White,i==0?12:50,10+i*27);
+                    draw.DrawString("无法创建窗口句柄",font,Brushes.White,12,114);
+                    var raw=ScreenOcr.Read(trace,ScreenOcr.Auto,CancellationToken.None);
+                    var rows=TextLayout.Rows(raw);
+                    foreach (var row in rows) Console.WriteLine(">"+row.Text);
+                    if (!raw.Exists(line=>line.Confidence.HasValue) || rows.Count!=5 ||
+                        rows[0].Text!=stack[0] || rows[1].Text!="    "+stack[1] ||
+                        rows[2].Text!="    "+stack[2] || rows[3].Text!="" ||
+                        rows[4].Text!="无法创建窗口句柄") return 6;
+                }
                 using (var tall=new Bitmap(480,3600))
                 using (var graphics=Graphics.FromImage(tall))
                 using (var large=new Font("Microsoft YaHei UI",24,GraphicsUnit.Pixel))
