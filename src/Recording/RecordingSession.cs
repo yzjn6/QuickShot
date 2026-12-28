@@ -41,7 +41,7 @@ namespace QuickShot
         protected override bool ReleaseHandle() { return CloseHandle(handle); }
     }
 
-    internal sealed class RecordingSession : IDisposable
+    internal sealed partial class RecordingSession : IDisposable
     {
         readonly List<string> parts=new List<string>();
         readonly MediaTool tool;
