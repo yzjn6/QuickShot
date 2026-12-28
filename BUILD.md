@@ -71,3 +71,14 @@ Copy-Item -LiteralPath tools/formula/models -Destination _local_/offline/models 
 ~~~
 
 专项测试可设置 QUICKSHOT_FORMULA 为已安装的 tools/formula 绝对目录。默认全量测试不联网拉取可选数学模型。SDK 输出目录可用 ./install-formula.ps1 -Destination ./bin/Release/net48 单独配置。不要把虚拟环境、用户图片或模型提交到源码。
+
+## 增强 OCR 便携发行包
+
+先完成对应版本的普通发布及校验。在 Windows x64、Python 3.11 环境运行以下命令。
+
+~~~powershell
+python tools/bundle-ocr.py --release 0.1.2
+./tests/verify-ocr-release.ps1 -Version 0.1.2
+~~~
+
+已有独立的 pip --target 依赖目录时可追加 --dependencies 指向该目录。脚本比对便携 ZIP 摘要和识别脚本版本，从普通包取出带版本号的程序与运行配置。验证脚本在隔离解压目录核对文件，运行程序自检，再用解压后的本地模型识别菜单、堆栈、双栏及多表合成页面。

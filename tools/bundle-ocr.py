@@ -4,6 +4,7 @@ import hashlib
 import importlib.metadata
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -44,6 +45,7 @@ def runtime(out, dependencies):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dependencies", help="Clean wheel installation created by pip --target")
+    parser.add_argument("--release", help="Use the versioned executable from a verified portable release")
     args = parser.parse_args()
     if sys.platform != "win32" or sys.version_info[:2] != (3, 11) or sys.maxsize <= 2**32:
         parser.error("Use 64-bit CPython 3.11 on Windows")
@@ -58,7 +60,23 @@ def main():
                      "install-recording.ps1", "install-formula.ps1", "tools/formula.py",
                      "tools/formula-requirements.txt", "CHANGELOG.md", "KNOWN-LIMITATIONS.md",
                      "tools/text-ocr.py", "tools/ocr-requirements.txt"):
-            shutil.copy2(name, root / name)
+            if name != "QuickShot.exe" or not args.release:
+                shutil.copy2(name, root / name)
+        if args.release:
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.release):
+                parser.error("Expected a three-part release version")
+            folder = Path("release") / args.release
+            portable = folder / f"QuickShot-{args.release}-portable-x64.zip"
+            with portable.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest().upper()
+            if f"{digest}  {portable.name}" not in (folder / "SHA256SUMS.txt").read_text("utf-8-sig").splitlines():
+                raise ValueError("Portable release hash mismatch")
+            with zipfile.ZipFile(portable) as package:
+                for item in ("QuickShot.exe", "QuickShot.exe.config"):
+                    (root / item).write_bytes(package.read(item))
+                for item in ("tools/text-ocr.py", "tools/ocr-requirements.txt"):
+                    if package.read(item) != Path(item).read_bytes():
+                        raise ValueError("Release and OCR worker revision differ")
         shutil.copytree("third-party", root / "third-party")
         (root / "QuickShot.portable").touch()
         subprocess.run([out / "python.exe", "-I", "-B", root / "tools/text-ocr.py", "--check"],
