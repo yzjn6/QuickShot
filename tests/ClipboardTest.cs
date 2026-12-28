@@ -70,6 +70,14 @@ namespace QuickShot
                     view.CopyAndQuit();
                     if(!view.Visible || view.IsDisposed || view._sel!=expected || !view._selected ||
                         view._tip==null || GetClipboardSequenceNumber()!=before)return 3;
+                    view._selected=false;
+                    view._curPt=new Point(100,100);
+                    foreach(var key in new[]{Keys.H,Keys.R,Keys.K,Keys.P})
+                    {
+                        view.OnKeyDown(new KeyEventArgs(Keys.Control|key));
+                        if(!view.Visible || view.IsDisposed || GetClipboardSequenceNumber()!=before)return 4;
+                    }
+                    Console.WriteLine("T16 locked HEX, RGB, CMYK and coordinate copy retain the picker");
                 }
                 finally { release.Set(); locker.Join(); }
                 view.Close();

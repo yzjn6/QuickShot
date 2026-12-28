@@ -1267,25 +1267,21 @@ namespace QuickShot
             else if (!_selected && e.Control && e.KeyCode == Keys.H)
             {
                 Color c = GetPixelAt(_curPt);
-                CopyText("#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"));
-                Quit();
+                CopyPickerValue("#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"));
             }
             else if (!_selected && e.Control && e.KeyCode == Keys.R)
             {
                 Color c = GetPixelAt(_curPt);
-                CopyText("rgb(" + c.R + "," + c.G + "," + c.B + ")");
-                Quit();
+                CopyPickerValue("rgb(" + c.R + "," + c.G + "," + c.B + ")");
             }
             else if (!_selected && e.Control && e.KeyCode == Keys.K)
             {
                 Color c = GetPixelAt(_curPt);
-                CopyText("cmyk(" + CmykText(c) + ")");
-                Quit();
+                CopyPickerValue("cmyk(" + CmykText(c) + ")");
             }
             else if (!_selected && e.Control && e.KeyCode == Keys.P)
             {
-                CopyText(_curPt.X + "," + _curPt.Y);
-                Quit();
+                CopyPickerValue(_curPt.X + "," + _curPt.Y);
             }
         }
 
@@ -1301,10 +1297,20 @@ namespace QuickShot
                    Math.Round(ym * 100) + "," + Math.Round(k * 100);
         }
 
-        static void CopyText(string text)
+        void CopyPickerValue(string text)
         {
-            try { Clipboard.SetText(text); }
-            catch { }
+            try
+            {
+                var data=new DataObject();
+                data.SetText(text,TextDataFormat.UnicodeText);
+                Clipboard.SetDataObject(data,true,3,20);
+            }
+            catch(System.Runtime.InteropServices.ExternalException)
+            {
+                InlineHint("剪贴板正忙，请重试取色或复制坐标");
+                return;
+            }
+            Quit();
         }
 
         void StartTextInput(Point screenPt)
