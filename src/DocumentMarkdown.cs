@@ -33,6 +33,60 @@ namespace QuickShot
             return output.ToString();
         }
 
+        // Within each section, split only at persistent gutters between overlapping text columns.
+        static void Columns(List<RecognizedLine> band,int normal,List<RecognizedLine> result,int depth)
+        {
+            if (band.Count>=6 && depth<4)
+            {
+                var spans=band.ConvertAll(line=>line.Bounds);
+                spans.Sort((a,b)=>a.Left.CompareTo(b.Left));
+                int edge=spans[0].Right, gap=normal, split=0;
+                for(int i=1;i<spans.Count;i++)
+                {
+                    if(i>=3 && spans.Count-i>=3 && spans[i].Left-edge>gap)
+                    {
+                        gap=spans[i].Left-edge;
+                        split=edge+gap/2;
+                    }
+                    edge=Math.Max(edge,spans[i].Right);
+                }
+                if(split>0)
+                {
+                    var left=band.FindAll(line=>line.Bounds.Right<=split);
+                    var right=band.FindAll(line=>line.Bounds.Left>split);
+                    int overlap=Math.Min(left[left.Count-1].Bounds.Bottom,right[right.Count-1].Bounds.Bottom)
+                        -Math.Max(left[0].Bounds.Top,right[0].Bounds.Top);
+                    if(overlap>=normal*2 && left.Exists(l=>l.Bounds.Width>=normal*4) &&
+                        right.Exists(l=>l.Bounds.Width>=normal*4))
+                    {
+                        Columns(left,normal,result,depth+1);
+                        Columns(right,normal,result,depth+1);
+                        return;
+                    }
+                }
+            }
+            result.AddRange(band);
+        }
+
+        static List<RecognizedLine> ReadingOrder(List<RecognizedLine> lines,int normal,int width)
+        {
+            var ordered=new List<RecognizedLine>();
+            var band=new List<RecognizedLine>();
+            foreach(var line in lines)
+            {
+                if(line.Text==null || line.Bounds.Width>=width*.65 ||
+                   (line.Bounds.Height>=normal*1.45 && line.Bounds.Left<width/2 && line.Bounds.Right>width/2))
+                {
+                    Columns(band,normal,ordered,0);
+                    band.Clear();
+                    ordered.Add(line);
+                }
+                else band.Add(line);
+            }
+            Columns(band,normal,ordered,0);
+            return ordered;
+        }
+
         internal static string Read(Bitmap image,List<RecognizedLine> source)
         {
             var lines=new List<RecognizedLine>(source);
@@ -52,7 +106,7 @@ namespace QuickShot
             var output=new StringBuilder();
             Rectangle previous=Rectangle.Empty;
             bool paragraph=false,list=false;
-            foreach(var line in lines)
+            foreach(var line in ReadingOrder(lines,normal,image.Width))
             {
                 if(line.Text==null)
                 {

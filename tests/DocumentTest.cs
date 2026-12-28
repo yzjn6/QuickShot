@@ -28,6 +28,19 @@ namespace QuickShot
                 });
                 if(!md.Contains("# 文档标题") || !md.Contains("这是第一段的第二行") ||
                     !md.Contains("- 条目") || !md.Contains("2. 第二项") || md.Contains("<img"))return 1;
+                var columns=new List<RecognizedLine> {
+                    new RecognizedLine { Text="跨栏标题",Bounds=new Rectangle(15,0,480,35) },
+                    new RecognizedLine { Text="跨栏结尾",Bounds=new Rectangle(15,180,480,18) }
+                };
+                for(int i=0;i<3;i++)
+                {
+                    columns.Add(new RecognizedLine { Text="右"+i,Bounds=new Rectangle(290,50+i*25,190,19) });
+                    columns.Add(new RecognizedLine { Text="左"+i,Bounds=new Rectangle(15,51+i*25,185,19) });
+                }
+                var ordered=DocumentMarkdown.Read(image,columns);
+                if(!ordered.StartsWith("# 跨栏标题") || !ordered.Contains("左0左1左2"+Environment.NewLine+
+                    Environment.NewLine+"右0右1右2") || !ordered.Trim().EndsWith("跨栏结尾"))return 6;
+                Console.WriteLine("two columns with offset rows and spanning heading/footer ok");
                 string path=Path.GetTempFileName();
                 try
                 {
