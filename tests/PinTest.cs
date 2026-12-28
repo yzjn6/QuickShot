@@ -294,7 +294,22 @@ namespace QuickShot
                 if (group.Exists(w=>!w.Visible)) return 30;
                 for (int i=0;i<other.Count;i++)
                     if (!other[i].Visible || other[i].Bounds!=before[i]) return 31;
-                Console.WriteLine("20 pins: grid, lock, align, group visibility and isolation ok");
+                workspace.SwitchGroup("A");
+                if (group.Exists(p=>!p.Visible) || other.Exists(p=>p.Visible)) return 40;
+                workspace.Toggle(); workspace.Toggle();
+                if (other.Exists(p=>p.Visible)) return 41;
+                var expected=group[0].Document.Id;
+                group[0].Close();
+                other[0].Close();
+                workspace.Restore();
+                var restored=(PinWindow)Application.OpenForms[Application.OpenForms.Count-1];
+                if (restored.Document.Id!=expected || !restored.Visible) return 42;
+                workspace.Restore();
+                if (workspace.Count!=19) return 43;
+                workspace.SwitchGroup(null);
+                workspace.Restore();
+                if (workspace.Count!=20) return 44;
+                Console.WriteLine("20 pins: grid, lock, align, group visibility, scoped restore and isolation ok");
             }
             Console.WriteLine("pin crop/layers/zoom/lifetime/session/privacy ok");
             return 0;

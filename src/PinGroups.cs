@@ -144,6 +144,7 @@ namespace QuickShot
                     string name=group.Text.Trim();
                     if (name.Length==0 || name=="所有分组") return;
                     foreach (var p in chosen()) if (!p.IsDisposed) p.Document.Group=name;
+                    if (activeGroup!=null) SwitchGroup(activeGroup);
                     groups();
                     filter.SelectedItem=name;
                 };

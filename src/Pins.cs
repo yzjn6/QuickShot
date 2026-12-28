@@ -83,6 +83,7 @@ namespace QuickShot
         internal void Add(PinDocument document)
         {
             if (IsSensitive != null && IsSensitive()) document.Sensitive = true;
+            if (activeGroup!=null && document.Group=="默认") document.Group=activeGroup;
             Open(document, null);
         }
 
@@ -107,7 +108,7 @@ namespace QuickShot
                 }
                 if (previous != null) previous.Apply(window);
                 if (placement != null) Position(window, placement);
-                if (placement == null || placement.Visible) window.Show();
+                if (placement==null ? InGroup(document) : placement.Visible) window.Show();
                 if (placement != null && placement.Transparent) window.PassThrough = true;
                 windows.Add(window);
                 UpdateMenu();
