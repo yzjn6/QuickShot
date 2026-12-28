@@ -151,13 +151,19 @@ namespace QuickShot
             else if (e != null) { w.Write(2); PointTo(w,e.Start); PointTo(w,e.End); w.Write(e.StrokeWidth); w.Write(e.Filled); }
             else if (a != null)
             {
-                w.Write(a.Mode==ArrowMode.Single?3:12);
+                bool labelled=!string.IsNullOrEmpty(a.Caption);
+                w.Write(labelled?13:a.Mode==ArrowMode.Single?3:12);
                 PointTo(w,a.Start); PointTo(w,a.End); w.Write(a.ArrowSize); w.Write(a.Filled);
-                if(a.Mode!=ArrowMode.Single)w.Write((int)a.Mode);
+                if(labelled || a.Mode!=ArrowMode.Single)w.Write((int)a.Mode);
                 if(a.Mode==ArrowMode.Curve)
                 {
                     w.Write(a.BendOffset.HasValue);
                     if(a.BendOffset.HasValue)PointTo(w,a.BendOffset.Value);
+                }
+                if(labelled)
+                {
+                    var label=Encoding.UTF8.GetBytes(a.Caption);
+                    w.Write(label.Length); w.Write(label);
                 }
             }
             else if (n != null)
@@ -191,7 +197,8 @@ namespace QuickShot
             var id = new Guid(r.ReadBytes(16));
             Color color = Color.FromArgb(r.ReadInt32());
             ShapeBase shape;
-            switch (r.ReadInt32())
+            int kind=r.ReadInt32();
+            switch (kind)
             {
                 case 11:
                     var lens=new ShapeMagnify { Start=ReadPoint(r),End=ReadPoint(r),StrokeWidth=Limit(r.ReadInt32(),1,16),
@@ -202,10 +209,18 @@ namespace QuickShot
                 case 10: shape = new ShapeSpotlight { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 1: shape = new ShapeRect { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 2: shape = new ShapeEllipse { Start=ReadPoint(r), End=ReadPoint(r), StrokeWidth=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
+                case 13:
                 case 12: shape=new ShapeArrow { Start=ReadPoint(r),End=ReadPoint(r),ArrowSize=Limit(r.ReadInt32(),1,4096),
-                    Filled=r.ReadBoolean(),Mode=(ArrowMode)Limit(r.ReadInt32(),1,4) };
+                    Filled=r.ReadBoolean(),Mode=(ArrowMode)Limit(r.ReadInt32(),kind==13?0:1,4) };
                     var curved=(ShapeArrow)shape;
                     if(curved.Mode==ArrowMode.Curve && r.ReadBoolean())curved.BendOffset=ReadPoint(r);
+                    if(kind==13)
+                    {
+                        int bytes=Limit(r.ReadInt32(),1,320);
+                        var label=r.ReadBytes(bytes);
+                        if(label.Length!=bytes)throw new EndOfStreamException();
+                        curved.Caption=new UTF8Encoding(false,true).GetString(label);
+                    }
                     break;
                 case 3: shape = new ShapeArrow { Start=ReadPoint(r), End=ReadPoint(r), ArrowSize=Limit(r.ReadInt32(),1,4096), Filled=r.ReadBoolean() }; break;
                 case 4:

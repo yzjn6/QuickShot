@@ -80,9 +80,18 @@ namespace QuickShot
                     }
                     var curve=new ShapeArrow { Start=new Point(40,365),End=new Point(375,365),
                         ArrowSize=21,Color=Color.FromArgb(218,49,65),Mode=ArrowMode.Curve };
+                    curve.Caption="点击这里";
                     curve.Paint(g,ctx);
                     _shapes.Add(curve);
                     SelectShape(curve);
+                    var label=curve.LabelBox(_ctx.Scale,_sel);
+                    Require(HitTest(new Point((int)label.Left+2,(int)label.Top+2))==curve,"caption hit");
+                    ApplyCaption(curve,"新说明");
+                    Undo();
+                    Require(((ShapeArrow)_shapes[0]).Caption=="点击这里","caption undo");
+                    Redo();
+                    curve=(ShapeArrow)_shapes[0];
+                    Require(curve.Caption=="新说明","caption redo");
                     var original=curve.Bend;
                     Require(curve.HitTest(original) && !curve.NearShaft(new Point(200,365),1),"curve hit");
                     Stroke(curve.Bend,new Point(210,310));

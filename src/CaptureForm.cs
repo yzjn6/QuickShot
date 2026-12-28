@@ -1102,10 +1102,42 @@ namespace QuickShot
             if (!_selected || DrawingMode || e.Button != MouseButtons.Left || _drawing!=null || _textBox!=null)return;
             Point pt = new Point(e.X + _vs.Left, e.Y + _vs.Top);
             if (textStart>=0 || ImageHit(pt,false)>=0) return;
+            var arrow=IsDragMode?HitTest(pt) as ShapeArrow:null;
+            if(arrow!=null) { SelectShape(arrow); EditCaption(arrow); return; }
             ShapeText text = IsDragMode?HitTest(pt) as ShapeText:null;
             if (text != null) { SelectShape(text);BeginEditText(text); return; }
             if(IsDragMode && HitTest(pt)!=null)return;
             CopyAndQuit();
+        }
+
+        void ApplyCaption(ShapeArrow arrow,string value)
+        {
+            value=value.Trim();
+            int index=_shapes.IndexOf(arrow);
+            if(index<0 || value==arrow.Caption)return;
+            var before=arrow.Snapshot();
+            arrow.Caption=value;
+            Record(index,before,arrow);
+            Invalidate();
+        }
+
+        void EditCaption(ShapeArrow arrow)
+        {
+            using(var form=new Form { Text="箭头说明",ShowInTaskbar=false,StartPosition=FormStartPosition.CenterParent,
+                FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false })
+            {
+                ReaderStyle.Window(form);
+                form.ClientSize=new Size(410,114);
+                var text=new TextBox { Left=16,Top=16,Width=378,Text=arrow.Caption,MaxLength=80,AccessibleName="箭头说明" };
+                var ok=new Button { Text="应用",Left=312,Top=62,DialogResult=DialogResult.OK };
+                var cancel=new Button { Text="取消",Left=220,Top=62,DialogResult=DialogResult.Cancel };
+                ReaderStyle.Action(ok,true);
+                ReaderStyle.Action(cancel,false);
+                form.Controls.AddRange(new Control[]{text,cancel,ok});
+                form.AcceptButton=ok;
+                form.CancelButton=cancel;
+                if(form.ShowDialog(this)==DialogResult.OK)ApplyCaption(arrow,text.Text);
+            }
         }
 
         ShapeBase HitTest(Point p)
@@ -1113,6 +1145,8 @@ namespace QuickShot
             for (int i = _shapes.Count - 1; i >= 0; i--)
             {
                 ShapeBase s = _shapes[i];
+                var labelled=s as ShapeArrow;
+                if(labelled!=null && labelled.HasLabel && labelled.LabelBox(_ctx.Scale,_sel).Contains(p))return s;
                 if (s.HitTest(p)) return s;
             }
             // Prefer a real hit, then offer a narrow interaction margin on thin shafts.
@@ -1785,6 +1819,15 @@ namespace QuickShot
                             Focus();
                         };
                         bar.Controls.Add(styles);
+                        var selected=_active as ShapeArrow;
+                        if(selected!=null)
+                        {
+                            var labelButton=new Button { Text="说明",AutoSize=true,FlatStyle=FlatStyle.Flat,
+                                BackColor=Theme.HoverBg,ForeColor=Theme.Icon };
+                            labelButton.FlatAppearance.BorderSize=0;
+                            labelButton.Click+=delegate { EditCaption(selected); };
+                            bar.Controls.Add(labelButton);
+                        }
                         AddSlider(bar, 60f, 3f, _arrowSize, delegate (float v) { _arrowSize = (int)Math.Round(v); });
                         break;
 

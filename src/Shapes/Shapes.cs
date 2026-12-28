@@ -123,6 +123,35 @@ namespace QuickShot
         internal int ArrowSize = 18;
         internal ArrowMode Mode;
         internal Point? BendOffset;
+        internal string Caption="";
+        internal bool HasLabel { get { return Mode==ArrowMode.Dimension || !string.IsNullOrEmpty(Caption); } }
+        string Label
+        {
+            get
+            {
+                if(Mode!=ArrowMode.Dimension)return Caption;
+                return string.IsNullOrEmpty(Caption)?Measurement:Caption+" · "+Measurement;
+            }
+        }
+
+        internal RectangleF LabelBox(float scale,Rectangle area)
+        {
+            if(!HasLabel)return RectangleF.Empty;
+            Size size;
+            using(var font=new Font("Microsoft YaHei UI",14*scale,FontStyle.Bold,GraphicsUnit.Pixel))
+                size=TextRenderer.MeasureText(Label,font,Size.Empty,TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
+            float width=size.Width+8*scale,height=size.Height+4*scale;
+            var center=Mode==ArrowMode.Curve ? Bend : Middle;
+            float x=center.X-width/2,y=center.Y-height/2;
+            if(Mode!=ArrowMode.Dimension)y-=height/2+Math.Max(8*scale,ArrowSize*scale/4f);
+            else if(Math.Abs(Start.X-End.X)<width+16*scale)x=Math.Max(Start.X,End.X)+8*scale;
+            if(!area.IsEmpty)
+            {
+                x=Math.Max(area.Left,Math.Min(x,area.Right-width));
+                y=Math.Max(area.Top,Math.Min(y,area.Bottom-height));
+            }
+            return new RectangleF(x,y,width,height);
+        }
 
         Point Middle { get { return new Point((Start.X+End.X)/2,(Start.Y+End.Y)/2); } }
         internal Point Bend
@@ -273,24 +302,12 @@ namespace QuickShot
             {
                 if (path.PointCount == 0) return;
                 using (SolidBrush b = new SolidBrush(Color)) g.FillPath(b, path);
-                if(Mode==ArrowMode.Dimension)
+                if(HasLabel)
                 {
+                    var box=LabelBox(ctx.Scale,ctx.Selection);
+                    g.FillRectangle(Brushes.White,box);
                     using(var font=new Font("Microsoft YaHei UI",14*ctx.Scale,FontStyle.Bold,GraphicsUnit.Pixel))
-                    {
-                        var label=Measurement;
-                        var measure=g.MeasureString(label,font);
-                        float x=(Start.X+End.X-measure.Width)/2f;
-                        float y=(Start.Y+End.Y-measure.Height)/2f;
-                        if(Math.Abs(Start.X-End.X)<measure.Width+16*ctx.Scale)x=Math.Max(Start.X,End.X)+8*ctx.Scale;
-                        var box=new RectangleF(x-3,y-1,measure.Width+6,measure.Height+2);
-                        if(!ctx.Selection.IsEmpty)
-                        {
-                            box.X=Math.Max(ctx.Selection.Left,Math.Min(box.X,ctx.Selection.Right-box.Width));
-                            box.Y=Math.Max(ctx.Selection.Top,Math.Min(box.Y,ctx.Selection.Bottom-box.Height));
-                        }
-                        g.FillRectangle(Brushes.White,box);
-                        g.DrawString(label,font,Brushes.Black,box,IconFont.Center);
-                    }
+                        g.DrawString(Label,font,Brushes.Black,box,IconFont.Center);
                 }
             }
         }
@@ -301,7 +318,7 @@ namespace QuickShot
             if(Mode==ArrowMode.Curve)
                 foreach(var point in CurvePoints())r=Rectangle.Union(r,new Rectangle(Point.Round(point),new Size(1,1)));
             r.Inflate(ArrowSize, ArrowSize);
-            if(Mode==ArrowMode.Dimension)r.Inflate((int)(150*IconFont.Scale),(int)(24*IconFont.Scale));
+            if(HasLabel)r=Rectangle.Union(r,Rectangle.Ceiling(LabelBox(IconFont.Scale,Rectangle.Empty)));
             return r;
         }
 
