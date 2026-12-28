@@ -48,6 +48,7 @@ namespace QuickShot
         readonly Rectangle area;
         readonly int rate;
         readonly bool pointer, mic, system;
+        readonly CameraInset camera;
         readonly List<AudioTrack> tracks=new List<AudioTrack>();
         internal bool HasAudio { get { return mic || system; } }
         readonly string folder;
@@ -64,7 +65,7 @@ namespace QuickShot
         internal string Playlist { get; private set; }
         internal bool LowSpace { get { return new DriveInfo(Path.GetPathRoot(folder)).AvailableFreeSpace<128L*1024*1024; } }
 
-        internal RecordingSession(MediaTool tool, Rectangle area, int rate, bool pointer,string root,bool microphone=false,bool loopback=false)
+        internal RecordingSession(MediaTool tool, Rectangle area, int rate, bool pointer,string root,bool microphone=false,bool loopback=false,CameraInset camera=null)
         {
             if ((rate!=15 && rate!=30) || area.Width<16 || area.Height<16 || (long)area.Width*area.Height>9000000)
                 throw new ArgumentException("请选择至少 16 × 16、不超过 900 万像素的区域及 15/30 fps。");
@@ -74,6 +75,7 @@ namespace QuickShot
             this.area=area;
             this.rate=rate;
             this.pointer=pointer;
+            this.camera=camera;
             folder=Path.Combine(root,"recordings",Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
         }
@@ -88,6 +90,7 @@ namespace QuickShot
 #if RECORD_FIXTURE
             input="-re -readrate_initial_burst 0.001 -f lavfi -i testsrc2=size="+area.Width+"x"+area.Height+":rate="+rate;
 #endif
+            if (camera!=null) input+=camera.Arguments(area);
             string options="-n -stats_period 0.2 -progress pipe:1 "+input+
                 " -an -c:v libx264 -preset ultrafast -tune zerolatency -crf 16 -pix_fmt yuv444p -g "+rate+
                 " -r "+rate+" -fps_mode cfr -cluster_time_limit 1000 "+MediaTool.Quote(pending);

@@ -50,7 +50,7 @@ namespace QuickShot
                 var start=(Button)row.Controls[2];
                 var stop=(Button)row.Controls[3];
                 var text=controls.Controls[2];
-                for(int i=0;i<controls.Controls[1].Controls.Count;i++)
+                for(int i=0;i<3;i++)
                     if (((CheckBox)controls.Controls[1].Controls[i]).Checked!=(quick && i==2)) Environment.Exit(3);
                 controls.History=quick ? new HistoryStore(folder) : null;
                 if (controls.Clicks.Checked) Environment.Exit(7);

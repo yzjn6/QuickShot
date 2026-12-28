@@ -85,6 +85,26 @@ namespace QuickShot
                 if (RecordingDraft.Find(folder).Count!=0) throw new Exception("discard");
                 if (Directory.Exists(session.Folder)) throw new Exception("cleanup");
             }
+            var cams=CameraInset.Parse("[dshow] \"测试摄像头\" (video)\n[dshow] Alternative name \"@device_pnp_test\"\n"+
+                "[dshow] \"test mic\" (audio)\n[dshow] Alternative name \"@device_audio\"");
+            if (cams.Count!=1 || cams[0].Name!="测试摄像头") throw new Exception("camera list");
+            foreach(int corner in new[]{0,3})
+            {
+                cams[0].Corner=corner;
+                using(var session=new RecordingSession(tool,new System.Drawing.Rectangle(20,20,640,360),30,false,folder,false,false,cams[0]))
+                {
+                    for(int n=0;n<2;n++)
+                    {
+                        session.Start();
+                        Thread.Sleep(900);
+                        session.Pause();
+                        if(session.Running || session.HasAudio || session.Duration<=0) throw new Exception("camera pause");
+                    }
+                    tool.Export(session.Playlist,Path.Combine(folder,"inset"+corner+".mp4"),0,session.Duration,30,128,90,false,false,token);
+                    session.Discard();
+                }
+            }
+            Console.WriteLine("camera fixture, separate audio, pause, resume and cleanup ok");
             var parts=new string[2];
             for (int i=0; i<2; i++)
             {

@@ -68,6 +68,9 @@ namespace QuickShot
         readonly System.Diagnostics.Stopwatch countdown=new System.Diagnostics.Stopwatch();
         RecordingSession session;
         bool busy, done;
+        readonly Button cameraButton=new Button { Text="画中画…",Width=86,Height=26 };
+        CameraInset camera;
+        System.Threading.CancellationTokenSource listing;
         readonly CheckBox direct=new CheckBox { Text="停止即存 MP4",AutoSize=true };
         System.Threading.CancellationTokenSource exporting;
         internal string SavedPath { get; private set; }
@@ -83,7 +86,7 @@ namespace QuickShot
             StartPosition=FormStartPosition.Manual;
             TopMost=true;
             ShowInTaskbar=false;
-            ClientSize=new Size(414,106);
+            ClientSize=new Size(456,106);
             Location=ScrollWindow.FindSpace(area,Size);
             border.Bounds=Rectangle.Inflate(area,2,2);
             var ring=new Region(border.ClientRectangle);
@@ -95,7 +98,8 @@ namespace QuickShot
             row.Controls.AddRange(new Control[]{fps,pointer,start,stop,Clicks});
             Clicks.CheckedChanged+=delegate { UpdatePulse(); };
             var audio=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=32,Padding=new Padding(4,0,4,0) };
-            audio.Controls.AddRange(new Control[]{mic,system,direct});
+            audio.Controls.AddRange(new Control[]{mic,system,direct,cameraButton});
+            cameraButton.Click+=delegate { ChooseCamera(); };
             direct.Checked=quick;
             direct.CheckedChanged+=delegate { Text=direct.Checked?"快速录制 · 停止后保存 MP4":"录屏 · 停止后预览"; };
             EventHandler describe=delegate { status.Text=(mic.Checked || system.Checked) ? "仅 MP4 保留所选音频 · 预览静音" : "无声录制 · 受保护内容可能无法捕获"; };
@@ -117,7 +121,7 @@ namespace QuickShot
                 if (session==null)
                 {
                     if (Bounds.IntersectsWith(area)) { status.Text="请将控制条移出选区"; return; }
-                    start.Enabled=fps.Enabled=pointer.Enabled=mic.Enabled=system.Enabled=false;
+                    start.Enabled=fps.Enabled=pointer.Enabled=mic.Enabled=system.Enabled=cameraButton.Enabled=false;
                     Text=direct.Checked?"快速录制 · 停止后保存 MP4":"录屏 · 停止后预览";
                     countdown.Restart();
                     timer.Start();
@@ -140,14 +144,14 @@ namespace QuickShot
                         int left=3-(int)countdown.Elapsed.TotalSeconds;
                         if (left>0) { status.Text=left+" 秒后开始"; return; }
                         countdown.Stop();
-                        session=new RecordingSession(tool,area,fps.SelectedIndex==0?15:30,pointer.Checked,folder,mic.Checked,system.Checked);
+                        session=new RecordingSession(tool,area,fps.SelectedIndex==0?15:30,pointer.Checked,folder,mic.Checked,system.Checked,camera);
                         Resume();
                     }
                     else if (session!=null && session.Running)
                     {
                         if (session.Failed || session.LowSpace || Bounds.IntersectsWith(area))
                             FinishPart(false,session.Failed?"采集异常":session.LowSpace?"磁盘空间不足":"请移出选区");
-                        else status.Text="● 录制中   "+TimeSpan.FromSeconds(session.Duration).ToString(@"hh\:mm\:ss");
+                        else status.Text=(camera==null?"● 录制中   ":"● 录制中 · 摄像头开启   ")+TimeSpan.FromSeconds(session.Duration).ToString(@"hh\:mm\:ss");
                     }
                 }
                 catch (Exception ex) { timer.Stop(); status.Text=ex.Message; start.Enabled=true; }
@@ -158,6 +162,60 @@ namespace QuickShot
                 if (exporting!=null) exporting.Cancel();
                 else if (!busy) FinishPart(true,null);
             };
+        }
+
+        async void ChooseCamera()
+        {
+            if (session!=null || countdown.IsRunning || listing!=null) return;
+            if (camera!=null)
+            {
+                camera=null;
+                cameraButton.Text="画中画…";
+                status.Text="摄像头已关闭";
+                return;
+            }
+            listing=new System.Threading.CancellationTokenSource();
+            var token=listing.Token;
+            start.Enabled=cameraButton.Enabled=false;
+            status.Text="正在查找摄像头…";
+            try
+            {
+                var devices=await Task.Run(delegate { return CameraInset.List(tool,token); });
+                if (IsDisposed || token.IsCancellationRequested) return;
+                if (devices.Count==0) { status.Text="没有找到可用摄像头"; return; }
+                using (var dialog=new Form { Text="录制摄像头画中画",ClientSize=new Size(410,210),
+                    FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
+                    StartPosition=FormStartPosition.CenterParent,AutoScaleMode=AutoScaleMode.Dpi })
+                {
+                    ReaderStyle.Window(dialog);
+                    var source=new ComboBox { Left=18,Top=18,Width=370,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="摄像头" };
+                    foreach (var item in devices) source.Items.Add(item.Name);
+                    source.SelectedIndex=0;
+                    var corner=new ComboBox { Left=18,Top=65,Width=174,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="位置" };
+                    corner.Items.AddRange(new object[]{"右下角","左下角","右上角","左上角"});
+                    corner.SelectedIndex=0;
+                    var scale=new ComboBox { Left=206,Top=65,Width=182,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="比例" };
+                    scale.Items.AddRange(new object[]{"15%","25%","35%","45%"});
+                    scale.SelectedIndex=1;
+                    var apply=new Button { Text="本次启用",Left=270,Top=146,DialogResult=DialogResult.OK };
+                    ReaderStyle.Action(apply,true);
+                    dialog.Controls.AddRange(new Control[] { source,corner,scale,apply,
+                        new Label { Left=18,Top=111,AutoSize=true,Text="开始录制时开启摄像头，暂停或停止后关闭。" } });
+                    if (dialog.ShowDialog(this)!=DialogResult.OK) { status.Text="摄像头未启用"; return; }
+                    camera=devices[source.SelectedIndex];
+                    camera.Corner=corner.SelectedIndex;
+                    camera.Percent=15+10*scale.SelectedIndex;
+                    cameraButton.Text="关闭摄像";
+                    status.Text="录制时启用摄像头 · "+camera.Name;
+                }
+            }
+            catch (Exception ex) { if (!IsDisposed) status.Text=ex.Message; }
+            finally
+            {
+                listing.Dispose();
+                listing=null;
+                if (!IsDisposed) start.Enabled=cameraButton.Enabled=true;
+            }
         }
 
         void UpdatePulse()
@@ -308,6 +366,7 @@ namespace QuickShot
                 SystemEvents.PowerModeChanged-=PowerChanged;
                 SystemEvents.DisplaySettingsChanged-=LayoutChanged;
                 timer.Dispose();
+                if (listing!=null) listing.Cancel();
                 if (Pulse!=null) Pulse.Dispose();
                 border.Dispose();
                 if (session!=null) session.Dispose();
