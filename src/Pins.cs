@@ -98,6 +98,13 @@ namespace QuickShot
             {
                 EnableDrop(window);
                 window.ContextMenuStrip.Items.Insert(0,new ToolStripMenuItem("管理与分组…",null,delegate { Manage(window); }));
+                if (previous==null && placement==null && windows.Count>0)
+                {
+                    var bounds=window.Bounds;
+                    var work=Screen.FromRectangle(bounds).WorkingArea;
+                    if (windows.Exists(w=>Math.Abs(w.Left-bounds.X)<16 && Math.Abs(w.Top-bounds.Y)<16))
+                        window.Location=Cascade(bounds,work,windows.ConvertAll(w=>w.Bounds));
+                }
                 if (previous != null) previous.Apply(window);
                 if (placement != null) Position(window, placement);
                 if (placement == null || placement.Visible) window.Show();

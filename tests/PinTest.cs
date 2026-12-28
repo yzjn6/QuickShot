@@ -65,6 +65,16 @@ namespace QuickShot
             };
             if (!PinWindow.CheckText()) return 32;
             Console.WriteLine("pin text selection reverse, 50/100/200%, pass-through and capture loss ok");
+            var work=new Rectangle(-1024,0,1024,768);
+            var same=new Rectangle(-120,688,120,80);
+            var prior=new System.Collections.Generic.List<Rectangle>();
+            for (int i=0;i<20;i++)
+            {
+                var next=new Rectangle(PinWorkspace.Cascade(same,work,prior),same.Size);
+                if (!work.Contains(next) || prior.Contains(next)) return 39;
+                prior.Add(next);
+            }
+            Console.WriteLine("20 cascaded pins at negative screen edge ok");
             var area = new Rectangle(0,0,480,320);
             string folder = Path.Combine(Path.GetTempPath(), "QuickShot.Test." + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);

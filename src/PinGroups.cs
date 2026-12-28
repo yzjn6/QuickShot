@@ -8,6 +8,28 @@ namespace QuickShot
 {
     internal sealed partial class PinWorkspace
     {
+        internal static Point Cascade(Rectangle desired,Rectangle work,List<Rectangle> existing)
+        {
+            int right=Math.Max(work.Left,work.Right-desired.Width);
+            int bottom=Math.Max(work.Top,work.Bottom-desired.Height);
+            var start=new Point(Math.Max(work.Left,Math.Min(right,desired.Left)),
+                Math.Max(work.Top,Math.Min(bottom,desired.Top)));
+            int step=Math.Max(16,Math.Min(36,Math.Min(desired.Width,desired.Height)/3));
+            for (int ring=0;ring<=Math.Min(64,existing.Count+1);ring++)
+            {
+                foreach (int dx in new[]{ring,-ring,0})
+                    foreach (int dy in new[]{ring,-ring,0})
+                    {
+                        if (ring>0 && dx==0 && dy==0) continue;
+                        var p=new Point(start.X+dx*step,start.Y+dy*step);
+                        if (p.X<work.Left || p.X>right || p.Y<work.Top || p.Y>bottom) continue;
+                        if (!existing.Exists(r=>Math.Abs(r.X-p.X)<step/2 && Math.Abs(r.Y-p.Y)<step/2))
+                            return p;
+                    }
+            }
+            return start;
+        }
+
         internal enum Arrangement { Left,Right,Top,Bottom,Horizontal,Vertical,Width,Height,Grid,Hide,Show }
 
         internal List<string> Arrange(List<PinWindow> targets,Arrangement mode)
@@ -59,7 +81,7 @@ namespace QuickShot
                         case Arrangement.Height: p.ResizeAt(reference.Height/(double)p.Document.Image.Height,Point.Empty); break;
                         case Arrangement.Grid:
                             double scale=Math.Min((cellW-10)/(double)p.Document.Image.Width,(cellH-10)/(double)p.Document.Image.Height);
-                            p.ResizeAt(Math.Min(1,scale),Point.Empty);
+                            p.ResizeAt(Math.Min(1,scale),Point.Empty,true);
                             p.Location=new Point(work.Left+i%columns*cellW+(cellW-p.Width)/2,work.Top+i/columns*cellH+(cellH-p.Height)/2);
                             break;
                     }
