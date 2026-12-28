@@ -5,3 +5,5 @@ New-Item -ItemType Directory -Force _local_ | Out-Null
 if ($LASTEXITCODE) { throw "Compilation failed" }
 & ./_local_/DocumentTest.exe
 if ($LASTEXITCODE) { throw "Document regression" }
+python tests/check-document.py
+if ($LASTEXITCODE) { throw "Word document regression" }

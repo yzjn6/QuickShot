@@ -79,6 +79,11 @@ namespace QuickShot
                 DocumentMarkdown.Read(image,new List<RecognizedLine>{Line("已识别文字",315,18)},excluded);
                 if(excluded.Boxes.Count!=0)return 11;
                 Console.WriteLine("figure extraction, ordering, OCR exclusion and removal ok");
+                using(var word=new DocumentWindow(image,"# 标题\n\n"+auto+"\n| 内容 | 数量 |\n| --- | --- |\n| A\\|B<br>第二行 | 0012 |\n",assets))
+                {
+                    word.Editor.AppendText("手动修订 &lt;tag&gt; &amp; =1+1");
+                    word.Export("_local_/document-test.docx");
+                }
                 string path=Path.GetTempFileName();
                 try
                 {

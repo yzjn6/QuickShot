@@ -75,10 +75,12 @@ namespace QuickShot
             var copy=new Button { AutoSize=true,Text="复制 Markdown" };
             var insert=new Button { AutoSize=true,Text="插入选区图片",Enabled=false };
             bar.Padding=new Padding(10,8,10,8);
-            ReaderStyle.Action(save,true);
+            var word=new Button { Text="导出 Word" };
+            ReaderStyle.Action(word,true);
+            ReaderStyle.Action(save,false);
             ReaderStyle.Action(copy,false);
             ReaderStyle.Action(insert,false);
-            bar.Controls.AddRange(new Control[]{insert,copy,save});
+            bar.Controls.AddRange(new Control[]{insert,copy,save,word});
             Editor.Text=markdown;
             preview.Image=image;
             preview.MouseDown+=delegate(object sender,MouseEventArgs e) {
@@ -119,14 +121,19 @@ namespace QuickShot
                 try { Clipboard.SetText(Serialize()); status.Text="已复制"; }
                 catch { status.Text="无法写入剪贴板。"; }
             };
-            save.Click+=delegate {
-                using(var dialog=new SaveFileDialog { Filter="Markdown|*.md",RestoreDirectory=true,FileName="QuickShot.md" })
+            word.Click+=delegate { Save(true); };
+            save.Click+=delegate { Save(false); };
+        }
+
+        void Save(bool word)
+        {
+                using(var dialog=new SaveFileDialog { Filter=word?"Word|*.docx":"Markdown|*.md",
+                    RestoreDirectory=true,FileName=word?"QuickShot.docx":"QuickShot.md" })
                 {
                     if(dialog.ShowDialog(this)!=DialogResult.OK)return;
                     try { Export(dialog.FileName); status.Text="已保存"; }
                     catch(Exception ex) { status.Text=ex.Message; }
                 }
-            };
         }
 
         internal void Insert(Rectangle box)
@@ -153,7 +160,9 @@ namespace QuickShot
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try
             {
-                File.WriteAllText(temp,Serialize(),new UTF8Encoding(false));
+                if(string.Equals(Path.GetExtension(path),".docx",StringComparison.OrdinalIgnoreCase))
+                    new WordDocument(assets).Save(temp,Editor.Text);
+                else File.WriteAllText(temp,Serialize(),new UTF8Encoding(false));
                 if(File.Exists(path))File.Replace(temp,path,null); else File.Move(temp,path);
             }
             finally { if(File.Exists(temp))File.Delete(temp); }
