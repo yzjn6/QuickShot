@@ -23,7 +23,7 @@ if($installed.Count -ne 1){throw 'Unexpected installer layout'}
 $directory=$installed[0].DirectoryName
 if(Test-Path -LiteralPath "$directory/QuickShot.portable"){throw 'Installer includes portable marker'}
 if(!(Test-Path -LiteralPath "$stage/portable/QuickShot.portable")){throw 'Missing portable marker'}
-foreach($file in 'QuickShot.exe','QuickShot.exe.config','README.md','LICENSE','COPYING','CHANGELOG.md','TEST-REPORT.md','DEPENDENCIES.md','KNOWN-LIMITATIONS.md','install-recording.ps1','install-formula.ps1','tools/formula.py','tools/formula-requirements.txt','third-party/Apache-2.0.txt','third-party/NAudio-MIT.txt'){
+foreach($file in 'QuickShot.exe','QuickShot.exe.config','README.md','LICENSE','COPYING','CHANGELOG.md','TEST-REPORT.md','DEPENDENCIES.md','KNOWN-LIMITATIONS.md','install-recording.ps1','install-formula.ps1','install-ocr.ps1','tools/text-ocr.py','tools/ocr-requirements.txt','tools/formula.py','tools/formula-requirements.txt','third-party/Apache-2.0.txt','third-party/NAudio-MIT.txt'){
     if((Get-FileHash -LiteralPath "$directory/$file").Hash -ne (Get-FileHash -LiteralPath "$stage/portable/$file").Hash){
         throw "Package file mismatch $file"
     }
