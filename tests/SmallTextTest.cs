@@ -50,6 +50,8 @@ namespace QuickShot
         static int Measure(Bitmap bmp,string[] labels,string language)
         {
             var lines=ScreenOcr.Read(bmp,language,CancellationToken.None);
+            if (language==ScreenOcr.Auto && !lines.Exists(line=>line.Confidence.HasValue))
+                throw new Exception("Enhanced model unavailable, system fallback detected");
             int count=0;
             foreach (var label in labels)
                 if (lines.Exists(line=>line.Text==label)) count++;

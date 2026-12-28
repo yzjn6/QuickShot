@@ -61,7 +61,8 @@ namespace QuickShot
                 };
                 timer.Start();
                 view.ShowDialog();
-                return cancelWait ? !task.Task.IsCompleted && view.cancel==null : view.output.Text=="shared result";
+                return cancelWait ? !task.Task.IsCompleted && view.cancel==null : view.output.Text=="shared result" &&
+                    (!ScreenOcr.Available || view.status.Text.Contains("系统识别"));
             }
         }
 

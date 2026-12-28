@@ -55,7 +55,8 @@ namespace QuickShot
 
         static List<RecognizedLine> ReadModel(Bitmap image,CancellationToken token)
         {
-            if (worker==null || worker.HasExited)
+            bool cold=worker==null || worker.HasExited;
+            if (cold)
             {
                 Stop();
                 worker=Process.Start(new ProcessStartInfo(python,"-I "+MediaTool.Quote(script)) {
@@ -69,7 +70,8 @@ namespace QuickShot
             using (timeout.Token.Register(delegate { try { process.Kill(); } catch (Exception) { } }))
             using (var data=new MemoryStream())
             {
-                timeout.CancelAfter(20000);
+                // The first request also pays for loading the embedded interpreter and model.
+                timeout.CancelAfter(cold ? 60000 : 20000);
                 image.Save(data,ImageFormat.Png);
                 var stream=process.StandardInput.BaseStream;
                 var size=BitConverter.GetBytes((int)data.Length);

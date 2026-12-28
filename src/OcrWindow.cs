@@ -190,6 +190,9 @@ namespace QuickShot
                 preview.Invalidate();
                 FindCandidates();
                 status.Text = lines.Count == 0 ? "没有识别到文字，可更换语言后重试。" : displayed.FindAll(row=>!row.Bounds.IsEmpty).Count + " 行"+(uncertain.Count>0?" · 可逐个核对低置信度文字":"");
+                if (tag==ScreenOcr.Auto && lines.Count>0)
+                    status.Text+=lines.Exists(line=>line.Confidence.HasValue)
+                        ? " · 本地增强" : " · 已用系统识别，可重新识别";
                 if (quick && lines.Count > 0) { Copy(output.Text); copied=true; }
             }
             catch (OperationCanceledException) { status.Text="已取消"; }
