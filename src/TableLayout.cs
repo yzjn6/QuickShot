@@ -218,7 +218,7 @@ namespace QuickShot
                 }
                 var grid=new TableLayout(x.ConvertAll(v=>v+box.X),y.ConvertAll(v=>v+box.Y)) { Ruled=true };
                 grid.DetectMerges(ink,image.Width);
-                grid.Fill(Words(lines.FindAll(line=>line.Bounds.IntersectsWith(box))));
+                grid.Fill(lines.FindAll(line=>line.Bounds.IntersectsWith(box)));
                 result.Add(grid);
             }
             return result;
@@ -248,24 +248,51 @@ namespace QuickShot
             }
             var table=new TableLayout(x,y) { Ruled=ruled };
             if(ruled)table.DetectMerges(ink,image.Width);
-            table.Fill(words);
+            table.Fill(lines);
             return table;
         }
 
-        void Fill(List<RecognizedLine> words)
+        Point CellOf(Rectangle b)
         {
-            var table=this;
-            var x=X;
-            var y=Y;
+            int col=Index(X,b.Left+b.Width/2),row=Index(Y,b.Top+b.Height/2);
+            if(col<0 || row<0 || col>=Columns || row>=Rows)return new Point(-1,-1);
+            return Span(col,row).Location;
+        }
+
+        void Fill(List<RecognizedLine> lines)
+        {
             var cells=new Dictionary<Point,List<RecognizedLine>>();
-            foreach(var word in words)
+            foreach(var source in lines)
             {
-                var b=word.Bounds;
-                int col=Index(x,b.Left+b.Width/2),row=Index(y,b.Top+b.Height/2);
-                if(col<0 || row<0 || col>=table.Columns || row>=table.Rows)continue;
-                var key=table.Span(col,row).Location;
-                if(!cells.ContainsKey(key))cells[key]=new List<RecognizedLine>();
-                cells[key].Add(word);
+                var words=source.Words;
+                if(words==null || words.Count==0)words=new List<RecognizedLine>{source};
+                // The enhanced recognizer returns individual glyphs. Keep the source substring
+                // for each cell so identifiers and spaces survive without joining across borders.
+                int cursor=0;
+                for(int i=0;i<words.Count;)
+                {
+                    var key=CellOf(words[i].Bounds);
+                    int first=i,start=-1,end=-1;
+                    bool matched=true;
+                    var box=words[i].Bounds;
+                    do
+                    {
+                        var word=words[i++];
+                        box=Rectangle.Union(box,word.Bounds);
+                        int at=source.Text.IndexOf(word.Text,cursor,StringComparison.Ordinal);
+                        if(at<0)matched=false;
+                        else
+                        {
+                            if(start<0)start=at;
+                            cursor=end=at+word.Text.Length;
+                        }
+                    } while(i<words.Count && CellOf(words[i].Bounds)==key);
+                    if(key.X<0)continue;
+                    string value=matched ? source.Text.Substring(start,end-start) :
+                        LocalOcr.Join(words.GetRange(first,i-first).ConvertAll(part=>part.Text));
+                    if(!cells.ContainsKey(key))cells[key]=new List<RecognizedLine>();
+                    cells[key].Add(new RecognizedLine { Bounds=box,Text=value });
+                }
             }
             foreach(var cell in cells)
             {
@@ -280,7 +307,7 @@ namespace QuickShot
                     line.Sort((a,b)=>a.Bounds.Left.CompareTo(b.Bounds.Left));
                     parts.Add(LocalOcr.Join(line.ConvertAll(a=>a.Text)));
                 }
-                table.Values[cell.Key.Y,cell.Key.X]=string.Join(Environment.NewLine,parts);
+                Values[cell.Key.Y,cell.Key.X]=string.Join(Environment.NewLine,parts);
             }
         }
     }

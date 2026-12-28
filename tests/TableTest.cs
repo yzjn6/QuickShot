@@ -91,6 +91,12 @@ namespace QuickShot
                 }
                 var grids=TableLayout.Grids(image,new List<RecognizedLine>{Word("一",40,65),Word("二",445,65)});
                 if(grids.Count!=2)return 13;
+                var joined=TableLayout.Grids(image,new List<RecognizedLine>{
+                    new RecognizedLine { Text="AC 45 0012",Bounds=new Rectangle(40,65,235,30),
+                        Words=new List<RecognizedLine> {Word("A",40,65),Word("C",53,65),Word("4",75,65),
+                            Word("5",87,65),Word("0",186,65),Word("0",199,65),Word("1",211,65),Word("2",225,65)} } });
+                if(joined[0].Values[0,0]!="AC 45" || joined[0].Values[0,1]!="0012")return 16;
+                Console.WriteLine("glyphs across cell borders retain only original internal spaces");
                 using(var editor=new TableWindow(image,grids))
                 {
                     editor.Show();
