@@ -67,6 +67,19 @@ namespace QuickShot
             Console.WriteLine("pin text selection reverse, 50/100/200%, pass-through and capture loss ok");
             var area = new Rectangle(0,0,480,320);
             string folder = Path.Combine(Path.GetTempPath(), "QuickShot.Test." + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder,"quick-directory.txt"),folder);
+            using (var savePin=new PinWindow(new PinDocument(new Bitmap(80,40),new Rectangle(0,0,80,40),null,null),folder))
+            {
+                savePin.Document.Image.SetPixel(7,8,Color.Coral);
+                savePin.ResizeAt(2,Point.Empty);
+                savePin.Opacity=.45;
+                var path=savePin.SavePinQuick();
+                using (var original=new Bitmap(path))
+                    if (original.Size!=new Size(80,40) || original.GetPixel(7,8).ToArgb()!=Color.Coral.ToArgb()) return 33;
+                File.Delete(path);
+            }
+            Console.WriteLine("pin quick save ignores zoom and opacity ok");
             using (var workspace = new PinWorkspace())
             {
                 var screen = new Bitmap(area.Width, area.Height);

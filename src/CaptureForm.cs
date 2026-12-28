@@ -2062,59 +2062,7 @@ namespace QuickShot
 
         void SaveToFile()
         {
-            using (var dlg = new SaveFileDialog())
-            {
-                dlg.Filter = "PNG 图片|*.png|JPEG 图片|*.jpg;*.jpeg|WebP 图片|*.webp";
-                var options=SaveOptions.Read(_folder);
-                dlg.FilterIndex=options.Format+1;
-                dlg.FileName=SaveOptions.Stem(options.Manual,DateTime.Now);
-                dlg.OverwritePrompt = false;
-                dlg.RestoreDirectory = true;
-                string memory = Path.Combine(_folder, "last-save-directory.txt");
-                try
-                {
-                    if (!options.ForgetDirectory && File.Exists(memory)) dlg.InitialDirectory = File.ReadAllText(memory);
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-                while (dlg.ShowDialog(this) == DialogResult.OK)
-                {
-                    string ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
-                    if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".webp")
-                    {
-                        MessageBox.Show(this, "请使用 .png、.jpg、.jpeg 或 .webp 扩展名。", "QuickShot");
-                        continue;
-                    }
-                    try
-                    {
-                        bool replace = File.Exists(dlg.FileName);
-                        if (replace && MessageBox.Show(this, "确认替换已有文件？\n" + dlg.FileName,
-                            "保存为", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
-                            MessageBoxDefaultButton.Button2) != DialogResult.Yes) continue;
-                        using (Bitmap bmp = RenderResult())
-                        {
-                            var webp=ext==".webp"?MediaTool.Choose(this,_folder):null;
-                            if(ext==".webp" && webp==null)continue;
-                            ImageFiles.Save(bmp,dlg.FileName,ext==".jpg" || ext==".jpeg" ? ImageFormat.Jpeg : ImageFormat.Png,replace,options,webp);
-                            RecordOutput(bmp, "保存为", dlg.FileName);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show(this, "保存失败，请选择其他位置。\n" + ex.Message, "QuickShot");
-                        continue;
-                    }
-                    try
-                    {
-                        Directory.CreateDirectory(_folder);
-                        if(!options.ForgetDirectory)File.WriteAllText(memory, Path.GetDirectoryName(dlg.FileName));
-                    }
-                    catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
-                    if(options.CloseOnSave)Quit();
-                    return;
-                }
-            }
+            ImageFiles.SaveAs(this,_folder,RenderResult,(bmp,path)=>RecordOutput(bmp,"保存为",path),Quit);
         }
 
         void Quit()

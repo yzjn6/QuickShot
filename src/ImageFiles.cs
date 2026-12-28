@@ -2,11 +2,69 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Windows.Forms;
 
 namespace QuickShot
 {
     internal static class ImageFiles
     {
+        internal static void SaveAs(Form owner,string folder,Func<Bitmap> render,Action<Bitmap,string> saved,Action close)
+        {
+            using (var dlg = new SaveFileDialog())
+            {
+                dlg.Filter = "PNG 图片|*.png|JPEG 图片|*.jpg;*.jpeg|WebP 图片|*.webp";
+                var options=SaveOptions.Read(folder);
+                dlg.FilterIndex=options.Format+1;
+                dlg.FileName=SaveOptions.Stem(options.Manual,DateTime.Now);
+                dlg.OverwritePrompt = false;
+                dlg.RestoreDirectory = true;
+                string memory = Path.Combine(folder, "last-save-directory.txt");
+                try
+                {
+                    if (!options.ForgetDirectory && File.Exists(memory)) dlg.InitialDirectory = File.ReadAllText(memory);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                while (dlg.ShowDialog(owner) == DialogResult.OK)
+                {
+                    string ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
+                    if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".webp")
+                    {
+                        MessageBox.Show(owner, "请使用 .png、.jpg、.jpeg 或 .webp 扩展名。", "QuickShot");
+                        continue;
+                    }
+                    try
+                    {
+                        bool replace = File.Exists(dlg.FileName);
+                        if (replace && MessageBox.Show(owner, "确认替换已有文件？\n" + dlg.FileName,
+                            "保存为", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                            MessageBoxDefaultButton.Button2) != DialogResult.Yes) continue;
+                        using (Bitmap bmp = render())
+                        {
+                            var webp=ext==".webp"?MediaTool.Choose(owner,folder):null;
+                            if(ext==".webp" && webp==null)continue;
+                            ImageFiles.Save(bmp,dlg.FileName,ext==".jpg" || ext==".jpeg" ? ImageFormat.Jpeg : ImageFormat.Png,replace,options,webp);
+                            if (saved!=null) saved(bmp,dlg.FileName);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(owner, "保存失败，请选择其他位置。\n" + ex.Message, "QuickShot");
+                        continue;
+                    }
+                    try
+                    {
+                        Directory.CreateDirectory(folder);
+                        if(!options.ForgetDirectory)File.WriteAllText(memory, Path.GetDirectoryName(dlg.FileName));
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    if (options.CloseOnSave && close!=null) close();
+                    return;
+                }
+            }
+        }
+
         internal static string QuickDirectory(string folder)
         {
             string file = Path.Combine(folder, "quick-directory.txt");

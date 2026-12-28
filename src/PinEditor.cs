@@ -103,6 +103,8 @@ namespace QuickShot
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keys)
         {
+            if (keys==(Keys.Control|Keys.S)) { SavePin(false); return true; }
+            if (keys==(Keys.Control|Keys.Shift|Keys.S)) { SavePin(true); return true; }
             if (keys == Keys.Space) { Edit(); return true; }
             return base.ProcessCmdKey(ref msg, keys);
         }

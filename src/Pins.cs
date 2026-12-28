@@ -87,7 +87,7 @@ namespace QuickShot
 
         void Open(PinDocument document, ClosedPin previous, Placement placement = null)
         {
-            var window = new PinWindow(document);
+            var window = new PinWindow(document,storage==null ? null : System.IO.Path.GetDirectoryName(storage));
             window.FormClosed += delegate {
                 windows.Remove(window);
                 if (!disposing && !window.DestroyPermanently) Remember(window);
@@ -135,8 +135,36 @@ namespace QuickShot
         internal bool Retained;
         internal bool DestroyPermanently;
 
-        internal PinWindow(PinDocument document)
+        readonly string saveFolder;
+        readonly ToolTip saveHint=new ToolTip();
+
+        internal string SavePinQuick()
         {
+            return ImageFiles.QuickSave(Document.Image,saveFolder,DateTime.Now);
+        }
+
+        void SavePin(bool quick)
+        {
+            try
+            {
+                if (quick)
+                {
+                    string saved=SavePinQuick();
+                    saveHint.Show("已保存到 "+saved,this,6,6,3000);
+                }
+                else
+                {
+                    // Snapshot before the file dialog so playback cannot change the exported frame.
+                    using (var snapshot=(Bitmap)Document.Image.Clone())
+                        ImageFiles.SaveAs(this,saveFolder,delegate { return (Bitmap)snapshot.Clone(); },null,null);
+                }
+            }
+            catch (Exception ex) { MessageBox.Show(this,ex.Message,"贴图保存失败"); }
+        }
+
+        internal PinWindow(PinDocument document,string folder=null)
+        {
+            saveFolder=folder ?? AppStorage.Root;
             Document = document;
             AttachAnimation();
             AttachTextSelection();
@@ -178,6 +206,9 @@ namespace QuickShot
             menu.Items.Add("复制原尺寸图片", null, delegate {
                 if (!ClipboardImage.Set(Document.Image, Handle)) MessageBox.Show("剪贴板暂时不可用");
             });
+            string frame=document.Animation==null ? "" : "当前帧";
+            menu.Items.Add("快速保存"+frame,null,delegate { SavePin(true); });
+            menu.Items.Add("另存"+frame+"为…",null,delegate { SavePin(false); });
             menu.Items.Add("恢复原尺寸", null, delegate { ResizeAt(1, Point.Empty); });
             menu.Items.Add(top);
             menu.Items.Add(freeze);
@@ -306,6 +337,7 @@ namespace QuickShot
             {
                 ResetPinSelection(true);
                 if(animationClock!=null)animationClock.Dispose();
+                saveHint.Dispose();
                 menu.Dispose();
                 if (!Retained) Document.Dispose();
             }
