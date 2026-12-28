@@ -22,7 +22,7 @@ namespace QuickShot
         IconButton _undoButton, _redoButton;
         ShapeBase _beforeDrag, _beforeText;
         int _textIndex;
-        bool _sliderEditing;
+        ToolSlider draggingSlider;
         void HistoryButtons()
         {
             if (_undoButton == null || _undoButton.IsDisposed) return;
@@ -232,14 +232,14 @@ namespace QuickShot
             _settings[_tool]=_color.ToArgb()+","+WidthValue()+","+flags;
             _dirty.Add(_tool);
         }
-        void ApplyStyleChange(bool slider=false)
+        void ApplyStyleChange(bool previewOnly=false)
         {
-            RememberTool();
+            if(!previewOnly)RememberTool();
             SyncTextBoxStyle();
             if(_subBar!=null)_subBar.Invalidate(true);
             if(_active==null)return;
             var s=_active;
-            ShapeBase old=s.Snapshot();
+            ShapeBase old=previewOnly?null:s.Snapshot();
             s.Color=_color;
             var r=s as ShapeRect; var e=s as ShapeEllipse; var a=s as ShapeArrow;
             var n=s as ShapeNumber; var l=s as ShapeLine; var t=s as ShapeText;
@@ -255,9 +255,7 @@ namespace QuickShot
             if(s is ShapeEraser && !_rectMode)((ShapeEraser)s).BrushWidth=_eraseWidth;
             if(s is ShapeMosaic)((ShapeBrushBase)s).BrushWidth=_mosaicBrush;
             s.Commit(_ctx);
-            if(slider&&_sliderEditing&&_past.Count>0&&!_past[_past.Count-1].IsCrop)_past[_past.Count-1].After=s.Snapshot();
-            else Record(_shapes.IndexOf(s),old,s);
-            _sliderEditing=slider && Control.MouseButtons==MouseButtons.Left;
+            if(!previewOnly)Record(_shapes.IndexOf(s),old,s);
             Invalidate();
         }
     }

@@ -62,6 +62,17 @@ namespace QuickShot
         internal float Min, Max, Val;
         internal event Action ValueChanged;
         bool _drag;
+        float initial;
+        internal event Action Started;
+        internal event Action<bool> Finished;
+        internal void Finish(bool commit)
+        {
+            if(!_drag)return;
+            _drag=false;
+            if(!commit) SetValue(initial);
+            Capture=false;
+            if(Finished!=null)Finished(commit && Val!=initial);
+        }
 
         internal ToolSlider(float max, float min, float val)
         {
@@ -77,9 +88,17 @@ namespace QuickShot
             SetStyle(ControlStyles.Selectable, false);
             BackColor = Color.Transparent;
 
-            MouseDown += delegate { _drag = true; SetFromX(PointToClient(Control.MousePosition).X); };
-            MouseMove += delegate { if (_drag) SetFromX(PointToClient(Control.MousePosition).X); };
-            MouseUp += delegate { _drag = false; };
+            MouseDown += delegate(object sender,MouseEventArgs e) {
+                if(e.Button!=MouseButtons.Left || _drag)return;
+                Capture=true;
+                initial=Val;
+                _drag=true;
+                if(Started!=null)Started();
+                SetFromX(e.X);
+            };
+            MouseMove += delegate(object sender,MouseEventArgs e) { if (_drag) SetFromX(e.X); };
+            MouseUp += delegate(object sender,MouseEventArgs e) { if(e.Button==MouseButtons.Left)Finish(true); };
+            MouseCaptureChanged += delegate { if(!Capture)Finish(false); };
             MouseWheel += OnWheel;
         }
 
@@ -89,9 +108,13 @@ namespace QuickShot
         }
         internal void Step(int delta)
         {
-            Val += delta;
-            if (Val > Max) Val = Max;
-            if (Val < Min) Val = Min;
+            SetValue(Val+delta);
+        }
+        void SetValue(float value)
+        {
+            value=Math.Min(Max,Math.Max(Min,value));
+            if(value==Val)return;
+            Val=value;
             Invalidate();
             if (ValueChanged != null) ValueChanged();
         }
@@ -100,10 +123,7 @@ namespace QuickShot
         {
             float pad = 5f * IconFont.ToolbarScale;
             float t = (x - pad) / (Width - pad * 2f);
-            if (t < 0f || t > 1f) return;
-            Val = Min + t * (Max - Min);
-            Invalidate();
-            if (ValueChanged != null) ValueChanged();
+            SetValue((float)Math.Round(Min+t*(Max-Min)));
         }
 
         protected override void OnPaint(PaintEventArgs e)

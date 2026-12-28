@@ -1170,6 +1170,11 @@ namespace QuickShot
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
+            if(draggingSlider!=null)
+            {
+                if(keyData==Keys.Escape)draggingSlider.Finish(false);
+                return true;
+            }
             if (MaskKey(keyData)) return true;
             if (textStart>=0 && !draggingText && (keyData==(Keys.Control|Keys.C) || keyData==Keys.Enter))
             { CopyImageText(); return true; }
@@ -1761,7 +1766,7 @@ namespace QuickShot
 
         void BuildSubBar(bool toolChanged)
         {
-            _sliderEditing=false;
+            if(draggingSlider!=null)draggingSlider.Finish(false);
             if (_subBar != null) { _toolbar.Controls.Remove(_subBar); _subBar.Dispose(); _subBar = null; }
 
             FlowLayoutPanel bar = new FlowLayoutPanel();
@@ -1916,10 +1921,24 @@ namespace QuickShot
             sl.ValueChanged += delegate
             {
                 changed(sl.Val);
-                ApplyStyleChange(true);
+                ApplyStyleChange(draggingSlider==sl);
                 preview.SetValue(sl.Val * IconFont.ToolbarScale);
             };
-            sl.MouseUp+=delegate { _sliderEditing=false; };
+            ShapeBase original=null, target=null;
+            sl.Started+=delegate {
+                draggingSlider=sl;
+                target=_active;
+                original=target==null?null:target.Snapshot();
+            };
+            sl.Finished+=delegate(bool commit) {
+                draggingSlider=null;
+                if(commit)
+                {
+                    RememberTool();
+                    if(target!=null && target==_active)Record(_shapes.IndexOf(target),original,target);
+                }
+                original=target=null;
+            };
             preview.Kind=_tool;
             preview.Filled=_filled;
             preview.Ink=delegate{return _color;};

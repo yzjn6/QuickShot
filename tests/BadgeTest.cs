@@ -19,6 +19,35 @@ namespace QuickShot
             OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,b.X,b.Y,0));
         }
 
+        void SliderCheck(ShapeArrow arrow)
+        {
+            ToolSlider slider=null;
+            foreach(Control c in _subBar.Controls)if(c is ToolSlider)slider=(ToolSlider)c;
+            Require(slider!=null,"arrow slider");
+            Action<string,int> mouse=(name,x)=>typeof(Control).GetMethod("OnMouse"+name,
+                System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)
+                .Invoke(slider,new object[]{new MouseEventArgs(MouseButtons.Left,1,x,5,0)});
+            int count=_past.Count;
+            mouse("Down",40);
+            mouse("Move",75);
+            Require(arrow.ArrowSize!=9 && _past.Count==count,"preview");
+            Message msg=new Message();
+            ProcessCmdKey(ref msg,Keys.Escape);
+            Require(arrow.ArrowSize==9 && _past.Count==count,"escape");
+            mouse("Down",40);
+            slider.Capture=false;
+            Require(arrow.ArrowSize==9 && _past.Count==count,"lost capture");
+            mouse("Down",40);
+            mouse("Move",slider.Width+40);
+            mouse("Up",slider.Width+40);
+            Require(arrow.ArrowSize==60 && _past.Count==count+1,"commit");
+            Undo();
+            Require(((ShapeArrow)_shapes[0]).ArrowSize==9,"slider undo");
+            Redo();
+            Require(((ShapeArrow)_shapes[0]).ArrowSize==60,"slider redo");
+            Undo();
+        }
+
         void Arrows()
         {
             Show();
@@ -49,6 +78,9 @@ namespace QuickShot
                     var b=new Point(100+length,240);
                     var arrow=new ShapeArrow { Start=a,End=b,ArrowSize=9,Color=Color.Red };
                     _shapes.Add(arrow);
+                    SelectShape(arrow);
+                    SliderCheck(arrow);
+                    arrow=(ShapeArrow)_shapes[0];
                     SelectShape(arrow);
                     var move=new Point(b.X+5,b.Y+40);
                     Stroke(b,move);
